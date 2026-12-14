@@ -131,6 +131,50 @@ export async function buildApp(): Promise<FastifyInstance> {
     },
     async () => app.prisma.user.findMany({ select: { id: true, email: true } })
   )
+      app.get(
+    '/api/rooms',
+    {
+      schema: {
+        operationId: 'listRooms',
+        tags: ['Rooms'],
+        summary: 'Список аудиторий',
+        response: {
+          200: {
+            description: 'OK',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    items: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        properties: {
+                          id: { type: 'string' },
+                          code: { type: 'string' },
+                          name: { type: 'string' },
+                          capacity: { type: 'number' },
+                          equipment: { type: 'array', items: { type: 'string' } },
+                          status: { type: 'string' },
+                        },
+                      },
+                    },
+                    page: { type: 'number' },
+                    total: { type: 'number' },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    async () => {
+      const items = await app.prisma.room.findMany()
+      return { items, page: 1, total: items.length }
+    }
+  )
 
   return app
 }

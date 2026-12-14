@@ -14,3 +14,29 @@ model User {
   name      String?
   createdAt DateTime @default(now())
 }
+
+// Новая модель: Аудитория
+model Room {
+  id          String    @id @default(cuid())
+  code        String    @unique
+  name        String
+  capacity    Int
+  equipment   String[]
+  status      String    @default("available") // available, booked, maintenance
+  bookings    Booking[] // связь с бронированиями
+  createdAt   DateTime  @default(now())
+}
+
+// Новая модель: Бронирование
+model Booking {
+  id        String   @id @default(cuid())
+  roomId    String
+  room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  userName  String
+  startTime DateTime
+  endTime   DateTime
+  createdAt DateTime @default(now())
+
+  // Индекс для быстрого поиска пересечений по времени
+  @@index([roomId, startTime, endTime])
+}
