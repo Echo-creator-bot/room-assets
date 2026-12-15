@@ -4,7 +4,16 @@ import cors from '@fastify/cors'
 import rateLimit from '@fastify/rate-limit'
 import swagger from '@fastify/swagger'
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox'
-import { Health, User, ProblemDetails, ValidationProblem } from './types.js'
+import bcrypt from 'bcryptjs'
+import {
+  Health,
+  User,
+  ProblemDetails,
+  ValidationProblem,
+  AuthUser,
+  RegisterBody,
+  LoginBody,
+} from './types.js'
 import prismaPlugin from './plugins/prisma.js'
 
 export async function buildApp(): Promise<FastifyInstance> {
@@ -28,9 +37,10 @@ export async function buildApp(): Promise<FastifyInstance> {
   })
 
   await app.register(prismaPlugin)
+
   app.get('/openapi.json', async () => {
-  return app.swagger()
-})
+    return app.swagger()
+  })
 
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof ValidationProblem) {
@@ -46,9 +56,10 @@ export async function buildApp(): Promise<FastifyInstance> {
           errorsText: err.validation.map((e) => e.message).join('; '),
         } satisfies ProblemDetails)
     }
-        req.log.error({ err }, 'Unhandled error')
+    req.log.error({ err }, 'Unhandled error')
     const isErr = err instanceof Error
-    const status = (isErr && 'statusCode' in err ? (err as { statusCode?: number }).statusCode : undefined) ?? 500
+    const status =
+      (isErr && 'statusCode' in err ? (err as { statusCode?: number }).statusCode : undefined) ?? 500
     return reply
       .code(status)
       .type('application/problem+json')
@@ -129,9 +140,80 @@ export async function buildApp(): Promise<FastifyInstance> {
         },
       },
     },
-    async () => app.prisma.user.findMany({ select: { id: true, email: true } })
+    async () =>
+      app.prisma.user.findMany({
+        select: { id: true, login: true, firstName: true, lastName: true, role: true },
+      })
   )
-      app.get(
+    app.patch(
+    '/api/users/:id',
+    {
+      schema: {
+        operationId: 'updateUser',
+        tags: ['Users'],
+        summary: 'Обновить профиль пользователя',
+        params: {
+          type: 'object',
+          properties: { id: { type: 'string' } },
+          required: ['id'],
+        },
+        body: {
+          type: 'object',
+          properties: {
+            firstName: { type: 'string' },
+            lastName: { type: 'string' },
+            occupation: { type: 'string' },
+          },
+        },
+        response: {
+          200: {
+            description: 'Updated',
+            content: { 'application/json': { schema: AuthUser } },
+          },
+          404: {
+            description: 'Not Found',
+            content: { 'application/problem+json': { schema: ProblemDetails } },
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      const { id } = req.params as { id: string }
+      const body = req.body as {
+        firstName?: string
+        lastName?: string
+        occupation?: string
+      }
+      const existing = await app.prisma.user.findUnique({ where: { id } })
+      if (!existing) {
+        return reply.code(404).type('application/problem+json').send({
+          type: 'about:blank',
+          title: 'Not Found',
+          status: 404,
+          detail: 'User not found',
+          instance: req.url,
+        } satisfies ProblemDetails)
+      }
+      const updated = await app.prisma.user.update({
+        where: { id },
+        data: {
+          firstName: body.firstName ?? existing.firstName,
+          lastName: body.lastName ?? existing.lastName,
+          occupation: body.occupation ?? existing.occupation,
+        },
+      })
+      return reply.send({
+        id: updated.id,
+        login: updated.login,
+        firstName: updated.firstName,
+        lastName: updated.lastName,
+        role: updated.role,
+        occupation: updated.occupation,
+      })
+    }
+  )
+
+  app.get(
     '/api/rooms',
     {
       schema: {
@@ -234,6 +316,612 @@ export async function buildApp(): Promise<FastifyInstance> {
         },
       })
       return reply.code(201).send(room)
+    }
+  )
+
+  app.patch(
+    '/api/rooms/:id',
+    {
+      schema: {
+        operationId: 'updateRoom',
+        tags: ['Rooms'],
+        summary: 'Обновить аудиторию',
+        params: {
+          type: 'object',
+          properties: { id: { type: 'string' } },
+          required: ['id'],
+        },
+        body: {
+          type: 'object',
+          properties: {
+            code: { type: 'string' },
+            name: { type: 'string' },
+            capacity: { type: 'number' },
+            equipment: { type: 'array', items: { type: 'string' } },
+            status: { type: 'string' },
+          },
+        },
+        response: {
+          200: {
+            description: 'Updated',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    id: { type: 'string' },
+                    code: { type: 'string' },
+                    name: { type: 'string' },
+                    capacity: { type: 'number' },
+                    equipment: { type: 'array', items: { type: 'string' } },
+                    status: { type: 'string' },
+                  },
+                },
+              },
+            },
+          },
+          404: {
+            description: 'Not Found',
+            content: { 'application/problem+json': { schema: ProblemDetails } },
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      const { id } = req.params as { id: string }
+      const body = req.body as {
+        code?: string
+        name?: string
+        capacity?: number
+        equipment?: string[]
+        status?: string
+      }
+      const existing = await app.prisma.room.findUnique({ where: { id } })
+      if (!existing) {
+        return reply.code(404).type('application/problem+json').send({
+          type: 'about:blank',
+          title: 'Not Found',
+          status: 404,
+          detail: 'Room not found',
+          instance: req.url,
+        } satisfies ProblemDetails)
+      }
+      const updated = await app.prisma.room.update({
+        where: { id },
+        data: {
+          code: body.code ?? existing.code,
+          name: body.name ?? existing.name,
+          capacity: body.capacity ?? existing.capacity,
+          equipment: body.equipment ?? existing.equipment,
+          status: body.status ?? existing.status,
+        },
+      })
+      return reply.send(updated)
+    }
+  )
+
+  app.delete(
+    '/api/rooms/:id',
+    {
+      schema: {
+        operationId: 'deleteRoom',
+        tags: ['Rooms'],
+        summary: 'Удалить аудиторию',
+        params: {
+          type: 'object',
+          properties: { id: { type: 'string' } },
+          required: ['id'],
+        },
+        response: {
+          204: { description: 'Deleted' },
+          404: {
+            description: 'Not Found',
+            content: { 'application/problem+json': { schema: ProblemDetails } },
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      const { id } = req.params as { id: string }
+      const existing = await app.prisma.room.findUnique({ where: { id } })
+      if (!existing) {
+        return reply.code(404).type('application/problem+json').send({
+          type: 'about:blank',
+          title: 'Not Found',
+          status: 404,
+          detail: 'Room not found',
+          instance: req.url,
+        } satisfies ProblemDetails)
+      }
+      await app.prisma.room.delete({ where: { id } })
+      return reply.code(204).send()
+    }
+  )
+
+  app.get(
+    '/api/bookings',
+    {
+      schema: {
+        operationId: 'listBookings',
+        tags: ['Bookings'],
+        summary: 'Список бронирований',
+        response: {
+          200: {
+            description: 'OK',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    items: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        properties: {
+                          id: { type: 'string' },
+                          roomId: { type: 'string' },
+                          userId: { type: 'string' },
+                          startTime: { type: 'string' },
+                          endTime: { type: 'string' },
+                          room: {
+                            type: 'object',
+                            properties: {
+                              id: { type: 'string' },
+                              code: { type: 'string' },
+                              name: { type: 'string' },
+                            },
+                          },
+                          user: {
+                            type: 'object',
+                            properties: {
+                              id: { type: 'string' },
+                              firstName: { type: 'string' },
+                              lastName: { type: 'string' },
+                              login: { type: 'string' },
+                            },
+                          },
+                        },
+                      },
+                    },
+                    page: { type: 'number' },
+                    total: { type: 'number' },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    async () => {
+      const items = await app.prisma.booking.findMany({
+        include: {
+          room: { select: { id: true, code: true, name: true } },
+          user: { select: { id: true, firstName: true, lastName: true, login: true } },
+        },
+        orderBy: { startTime: 'asc' },
+      })
+      return {
+        items: items.map((b) => ({
+          id: b.id,
+          roomId: b.roomId,
+          userId: b.userId,
+          startTime: b.startTime.toISOString(),
+          endTime: b.endTime.toISOString(),
+          room: b.room,
+          user: b.user,
+        })),
+        page: 1,
+        total: items.length,
+      }
+    }
+  )
+
+  app.post(
+    '/api/bookings',
+    {
+      schema: {
+        operationId: 'createBooking',
+        tags: ['Bookings'],
+        summary: 'Создать бронирование',
+        body: {
+          type: 'object',
+          required: ['roomId', 'userId', 'startTime', 'endTime'],
+          properties: {
+            roomId: { type: 'string' },
+            userId: { type: 'string' },
+            startTime: { type: 'string' },
+            endTime: { type: 'string' },
+          },
+        },
+        response: {
+          400: {
+            description: 'Validation Error',
+            content: { 'application/problem+json': { schema: ProblemDetails } },
+          },
+          201: {
+            description: 'Created',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    id: { type: 'string' },
+                    roomId: { type: 'string' },
+                    userId: { type: 'string' },
+                    startTime: { type: 'string' },
+                    endTime: { type: 'string' },
+                  },
+                },
+              },
+            },
+          },
+          409: {
+            description: 'Conflict (пересечение по времени)',
+            content: { 'application/problem+json': { schema: ProblemDetails } },
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      const body = req.body as {
+        roomId: string
+        userId: string
+        startTime: string
+        endTime: string
+      }
+
+      const start = new Date(body.startTime)
+      const end = new Date(body.endTime)
+
+      if (isNaN(start.getTime()) || isNaN(end.getTime()) || start >= end) {
+        return reply.code(400).type('application/problem+json').send({
+          type: 'about:blank',
+          title: 'Validation Error',
+          status: 400,
+          detail: 'Invalid time range',
+          instance: req.url,
+        } satisfies ProblemDetails)
+      }
+
+      const conflict = await app.prisma.booking.findFirst({
+        where: {
+          roomId: body.roomId,
+          AND: [{ startTime: { lt: end } }, { endTime: { gt: start } }],
+        },
+      })
+
+      if (conflict) {
+        return reply.code(409).type('application/problem+json').send({
+          type: 'about:blank',
+          title: 'Conflict',
+          status: 409,
+          detail: 'Room is already booked for this time interval',
+          instance: req.url,
+        } satisfies ProblemDetails)
+      }
+
+      const booking = await app.prisma.booking.create({
+        data: {
+          roomId: body.roomId,
+          userId: body.userId,
+          startTime: start,
+          endTime: end,
+        },
+      })
+
+      return reply.code(201).send({
+        id: booking.id,
+        roomId: booking.roomId,
+        userId: booking.userId,
+        startTime: booking.startTime.toISOString(),
+        endTime: booking.endTime.toISOString(),
+      })
+    }
+  )
+
+  app.delete(
+    '/api/bookings/:id',
+    {
+      schema: {
+        operationId: 'deleteBooking',
+        tags: ['Bookings'],
+        summary: 'Удалить бронирование',
+        params: {
+          type: 'object',
+          properties: { id: { type: 'string' } },
+          required: ['id'],
+        },
+        response: {
+          204: { description: 'Deleted' },
+          404: {
+            description: 'Not Found',
+            content: { 'application/problem+json': { schema: ProblemDetails } },
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      const { id } = req.params as { id: string }
+      const existing = await app.prisma.booking.findUnique({ where: { id } })
+      if (!existing) {
+        return reply.code(404).type('application/problem+json').send({
+          type: 'about:blank',
+          title: 'Not Found',
+          status: 404,
+          detail: 'Booking not found',
+          instance: req.url,
+        } satisfies ProblemDetails)
+      }
+      await app.prisma.booking.delete({ where: { id } })
+      return reply.code(204).send()
+    }
+  )
+
+  app.patch(
+    '/api/bookings/:id',
+    {
+      schema: {
+        operationId: 'updateBooking',
+        tags: ['Bookings'],
+        summary: 'Обновить бронирование',
+        params: {
+          type: 'object',
+          properties: { id: { type: 'string' } },
+          required: ['id'],
+        },
+        body: {
+          type: 'object',
+          properties: {
+            startTime: { type: 'string' },
+            endTime: { type: 'string' },
+          },
+        },
+        response: {
+          400: {
+            description: 'Validation Error',
+            content: { 'application/problem+json': { schema: ProblemDetails } },
+          },
+          200: {
+            description: 'Updated',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    id: { type: 'string' },
+                    roomId: { type: 'string' },
+                    userId: { type: 'string' },
+                    startTime: { type: 'string' },
+                    endTime: { type: 'string' },
+                  },
+                },
+              },
+            },
+          },
+          404: {
+            description: 'Not Found',
+            content: { 'application/problem+json': { schema: ProblemDetails } },
+          },
+          409: {
+            description: 'Conflict',
+            content: { 'application/problem+json': { schema: ProblemDetails } },
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      const { id } = req.params as { id: string }
+      const body = req.body as { startTime?: string; endTime?: string }
+
+      const existing = await app.prisma.booking.findUnique({ where: { id } })
+      if (!existing) {
+        return reply.code(404).type('application/problem+json').send({
+          type: 'about:blank',
+          title: 'Not Found',
+          status: 404,
+          detail: 'Booking not found',
+          instance: req.url,
+        } satisfies ProblemDetails)
+      }
+
+      const start = body.startTime ? new Date(body.startTime) : existing.startTime
+      const end = body.endTime ? new Date(body.endTime) : existing.endTime
+
+      if (isNaN(start.getTime()) || isNaN(end.getTime()) || start >= end) {
+        return reply.code(400).type('application/problem+json').send({
+          type: 'about:blank',
+          title: 'Validation Error',
+          status: 400,
+          detail: 'Invalid time range',
+          instance: req.url,
+        } satisfies ProblemDetails)
+      }
+
+      const conflict = await app.prisma.booking.findFirst({
+        where: {
+          roomId: existing.roomId,
+          id: { not: id },
+          AND: [{ startTime: { lt: end } }, { endTime: { gt: start } }],
+        },
+      })
+
+      if (conflict) {
+        return reply.code(409).type('application/problem+json').send({
+          type: 'about:blank',
+          title: 'Conflict',
+          status: 409,
+          detail: 'Room is already booked for this time interval',
+          instance: req.url,
+        } satisfies ProblemDetails)
+      }
+
+      const updated = await app.prisma.booking.update({
+        where: { id },
+        data: { startTime: start, endTime: end },
+      })
+
+      return reply.send({
+        id: updated.id,
+        roomId: updated.roomId,
+        userId: updated.userId,
+        startTime: updated.startTime.toISOString(),
+        endTime: updated.endTime.toISOString(),
+      })
+    }
+  )
+
+  app.post(
+    '/api/auth/register',
+    {
+      schema: {
+        operationId: 'register',
+        tags: ['Auth'],
+        summary: 'Регистрация пользователя',
+        body: RegisterBody,
+        response: {
+          201: {
+            description: 'Created',
+            content: { 'application/json': { schema: AuthUser } },
+          },
+          409: {
+            description: 'Login already exists',
+            content: { 'application/problem+json': { schema: ProblemDetails } },
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      const body = req.body as RegisterBody
+      const existing = await app.prisma.user.findUnique({ where: { login: body.login } })
+      if (existing) {
+        return reply.code(409).type('application/problem+json').send({
+          type: 'about:blank',
+          title: 'Conflict',
+          status: 409,
+          detail: 'Login already exists',
+          instance: req.url,
+        } satisfies ProblemDetails)
+      }
+      const hash = await bcrypt.hash(body.password, 10)
+      const user = await app.prisma.user.create({
+        data: {
+          login: body.login,
+          password: hash,
+          firstName: body.firstName,
+          lastName: body.lastName,
+          role: 'user',
+          occupation: body.occupation ?? null,
+        },
+      })
+      return reply.code(201).send({
+        id: user.id,
+        login: user.login,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        role: user.role,
+        occupation: user.occupation ?? undefined,
+      })
+    }
+  )
+
+  app.post(
+    '/api/auth/login',
+    {
+      schema: {
+        operationId: 'login',
+        tags: ['Auth'],
+        summary: 'Вход в систему',
+        body: LoginBody,
+        response: {
+          200: {
+            description: 'OK',
+            content: { 'application/json': { schema: AuthUser } },
+          },
+          401: {
+            description: 'Invalid credentials',
+            content: { 'application/problem+json': { schema: ProblemDetails } },
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      const body = req.body as LoginBody
+      const user = await app.prisma.user.findUnique({ where: { login: body.login } })
+      if (!user) {
+        return reply.code(401).type('application/problem+json').send({
+          type: 'about:blank',
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Invalid login or password',
+          instance: req.url,
+        } satisfies ProblemDetails)
+      }
+      const ok = await bcrypt.compare(body.password, user.password)
+      if (!ok) {
+        return reply.code(401).type('application/problem+json').send({
+          type: 'about:blank',
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Invalid login or password',
+          instance: req.url,
+        } satisfies ProblemDetails)
+      }
+      return reply.send({
+        id: user.id,
+        login: user.login,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        role: user.role,
+                occupation: user.occupation,
+      })
+    }
+  )
+
+  app.get(
+    '/api/auth/me/:id',
+    {
+      schema: {
+        operationId: 'me',
+        tags: ['Auth'],
+        summary: 'Получить пользователя по id',
+        params: {
+          type: 'object',
+          properties: { id: { type: 'string' } },
+          required: ['id'],
+        },
+        response: {
+          200: {
+            description: 'OK',
+            content: { 'application/json': { schema: AuthUser } },
+          },
+          404: {
+            description: 'Not Found',
+            content: { 'application/problem+json': { schema: ProblemDetails } },
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      const { id } = req.params as { id: string }
+      const user = await app.prisma.user.findUnique({ where: { id } })
+      if (!user) {
+        return reply.code(404).type('application/problem+json').send({
+          type: 'about:blank',
+          title: 'Not Found',
+          status: 404,
+          detail: 'User not found',
+          instance: req.url,
+        } satisfies ProblemDetails)
+      }
+      return reply.send({
+        id: user.id,
+        login: user.login,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        role: user.role,
+                occupation: user.occupation,
+      })
     }
   )
 

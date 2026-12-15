@@ -21,3 +21,20 @@ export async function fetchRooms(page = 1): Promise<RoomsResponseDto> {
   const { data } = await http.get<RoomsResponseDto>("/rooms", { params: { page } });
   return data;
 }
+export async function updateRoom(
+  id: string,
+  payload: {
+    code?: string;
+    name?: string;
+    capacity?: number;
+    equipment?: string[];
+    status?: string;
+  }
+): Promise<RoomDto> {
+  const { data } = await http.patch<RoomDto>(`/rooms/${id}`, payload);
+  return data;
+}
+
+export async function deleteRoom(id: string): Promise<void> {
+  await http.delete(`/rooms/${id}`);
+}

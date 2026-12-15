@@ -4,25 +4,30 @@ import type { NavItem } from "./header.types";
 import { DEFAULT_NAV } from "./header.config";
 import { getInitials } from "./header.utils";
 import { useAuth } from "@/context/auth";
-import { DomainRounded, NotificationsNoneOutlined } from "@mui/icons-material";
+import { DomainRounded } from "@mui/icons-material";
+import { Button } from "@mui/material";
 
 export function Header({
   navItems = DEFAULT_NAV,
   activeNavId,
   onNavigate,
-  onBellClick,
+  onLogoClick,
+  onAuthClick,
+  onProfileClick,
 }: {
   navItems?: NavItem[];
   activeNavId: string;
   onNavigate: (id: string) => void;
-  onBellClick?: () => void;
+  onLogoClick?: () => void;
+  onAuthClick?: () => void;
+  onProfileClick?: () => void;
 }) {
   const { user } = useAuth();
 
   return (
     <header className={s.header}>
       <div className={s.row}>
-        <div className={s.brand}>
+        <div className={s.brand} onClick={onLogoClick} style={{ cursor: "pointer" }}>
           <div className={s.logoBox} aria-hidden>
             <DomainRounded className={s.logoIc} />
           </div>
@@ -51,15 +56,26 @@ export function Header({
         <div className={s.spacer} />
 
         <div className={s.right}>
-          <button type="button" className={s.iconBtn} onClick={onBellClick} aria-label="Уведомления" title="Уведомления">
-            <NotificationsNoneOutlined />
-          </button>
+          {user ? (
+            <Button size="small" variant="outlined" onClick={onProfileClick}>
+              {user.firstName} {user.lastName} ({user.role})
+            </Button>
+          ) : (
+            <Button size="small" variant="outlined" onClick={onAuthClick}>
+              Войти
+            </Button>
+          )}
 
-          <div className={s.avatar} title={user?.name || "Гость"}>
-            {user?.avatarUrl ? (
-              <img src={user.avatarUrl} alt="" width={32} height={32} style={{ borderRadius: "999px" }} />
+          <div
+            className={s.avatar}
+            title={user ? `${user.firstName} ${user.lastName}` : "Гость"}
+            onClick={user ? onProfileClick : onAuthClick}
+            style={{ cursor: "pointer" }}
+          >
+            {user ? (
+              <span>{getInitials(`${user.firstName} ${user.lastName}`)}</span>
             ) : (
-              <span>{getInitials(user?.name)}</span>
+              <span>NN</span>
             )}
           </div>
         </div>

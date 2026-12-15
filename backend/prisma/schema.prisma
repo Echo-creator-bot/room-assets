@@ -9,34 +9,37 @@ datasource db {
 }
 
 model User {
-  id        String   @id @default(cuid())
-  email     String   @unique
-  name      String?
-  createdAt DateTime @default(now())
+  id         String    @id @default(cuid())
+  login      String    @unique
+  password   String
+  firstName  String
+  lastName   String
+  role       String    @default("user") // user | admin
+  occupation String?   // "студент" / "преподаватель" — просто текст
+  createdAt  DateTime  @default(now())
+  bookings   Booking[]
 }
 
-// Новая модель: Аудитория
 model Room {
-  id          String    @id @default(cuid())
-  code        String    @unique
-  name        String
-  capacity    Int
-  equipment   String[]
-  status      String    @default("available") // available, booked, maintenance
-  bookings    Booking[] // связь с бронированиями
-  createdAt   DateTime  @default(now())
+  id        String    @id @default(cuid())
+  code      String    @unique
+  name      String
+  capacity  Int
+  equipment String[]
+  status    String    @default("available")
+  bookings  Booking[]
+  createdAt DateTime  @default(now())
 }
 
-// Новая модель: Бронирование
 model Booking {
   id        String   @id @default(cuid())
   roomId    String
   room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
-  userName  String
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   startTime DateTime
   endTime   DateTime
   createdAt DateTime @default(now())
 
-  // Индекс для быстрого поиска пересечений по времени
   @@index([roomId, startTime, endTime])
 }

@@ -1,0 +1,7 @@
+﻿{
+  "code": "102",
+  "name": "Компьютерный класс",
+  "capacity": 30,
+  "equipment": ["computers", "projector", "board"],
+  "status": "booked"
+}

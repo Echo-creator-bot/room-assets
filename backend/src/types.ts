@@ -35,8 +35,11 @@ export const ProblemDetails = T.Object(
 export type ProblemDetails = Static<typeof ProblemDetails>
 
 export const User = T.Object({
-  id: T.String({ description: 'Уникальный идентификатор пользователя' }),
-  email: T.String({ format: 'email', description: 'Адрес электронной почты' }),
+  id: T.String(),
+  login: T.String(),
+  firstName: T.String(),
+  lastName: T.String(),
+  role: T.String(),
 })
 export type User = Static<typeof User>
 
@@ -44,3 +47,27 @@ export const Health = T.Object({
   ok: T.Boolean({ description: 'Флаг готовности сервиса' }),
 })
 export type Health = Static<typeof Health>
+export const AuthUser = T.Object({
+  id: T.String(),
+  login: T.String(),
+  firstName: T.String(),
+  lastName: T.String(),
+  role: T.String(),
+  occupation: T.Union([T.String(), T.Null()]),
+})
+export type AuthUser = Static<typeof AuthUser>
+
+export const RegisterBody = T.Object({
+  login: T.String({ minLength: 3 }),
+  password: T.String({ minLength: 4 }),
+  firstName: T.String({ minLength: 1 }),
+  lastName: T.String({ minLength: 1 }),
+  occupation: T.Optional(T.String()),
+})
+export type RegisterBody = Static<typeof RegisterBody>
+
+export const LoginBody = T.Object({
+  login: T.String(),
+  password: T.String(),
+})
+export type LoginBody = Static<typeof LoginBody>
