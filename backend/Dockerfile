@@ -30,4 +30,4 @@ COPY --from=build /app/src/generated/prisma ./dist/generated/prisma
 
 USER node
 EXPOSE 3000
-CMD ["sh","-lc","npx prisma migrate deploy --schema=prisma/schema.prisma && node dist/server.js"]
+CMD ["sh","-lc","npx prisma migrate deploy --schema=prisma/schema.prisma && npx tsx seed-rooms.ts || true; node dist/server.js"]
