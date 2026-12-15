@@ -176,5 +176,66 @@ export async function buildApp(): Promise<FastifyInstance> {
     }
   )
 
+  app.post(
+    '/api/rooms',
+    {
+      schema: {
+        operationId: 'createRoom',
+        tags: ['Rooms'],
+        summary: 'Создать аудиторию',
+        body: {
+          type: 'object',
+          required: ['code', 'name', 'capacity'],
+          properties: {
+            code: { type: 'string' },
+            name: { type: 'string' },
+            capacity: { type: 'number' },
+            equipment: { type: 'array', items: { type: 'string' } },
+            status: { type: 'string' },
+          },
+        },
+        response: {
+          201: {
+            description: 'Created',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    id: { type: 'string' },
+                    code: { type: 'string' },
+                    name: { type: 'string' },
+                    capacity: { type: 'number' },
+                    equipment: { type: 'array', items: { type: 'string' } },
+                    status: { type: 'string' },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      const body = req.body as {
+        code: string
+        name: string
+        capacity: number
+        equipment?: string[]
+        status?: string
+      }
+      const room = await app.prisma.room.create({
+        data: {
+          code: body.code,
+          name: body.name,
+          capacity: body.capacity,
+          equipment: body.equipment ?? [],
+          status: body.status ?? 'available',
+        },
+      })
+      return reply.code(201).send(room)
+    }
+  )
+
   return app
 }
