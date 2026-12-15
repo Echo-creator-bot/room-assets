@@ -41,7 +41,10 @@
 
     "esModuleInterop": true,
   },
-  "exclude": ["src/generated/prisma",
-    "seed.ts"]
+    "exclude": [
+    "src/generated/prisma",
+    "seed.ts",
+    "create-admin.ts"
+  ]
 
 }
