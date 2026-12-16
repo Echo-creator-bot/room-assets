@@ -1,7 +1,0 @@
-﻿{
-  "code": "101",
-  "name": "Лекционная аудитория",
-  "capacity": 120,
-  "equipment": ["projector", "wifi"],
-  "status": "available"
-}

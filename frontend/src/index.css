@@ -110,3 +110,8 @@ code {
   padding: 4px 8px;
   background: var(--code-bg);
 }
+@media (max-width: 600px) {
+  body {
+    font-size: 14px;
+  }
+}

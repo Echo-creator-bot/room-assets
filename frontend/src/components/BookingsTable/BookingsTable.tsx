@@ -102,8 +102,8 @@ export function BookingsTable() {
 
   return (
     <>
-      <Paper elevation={0} sx={{ borderRadius: 2, overflow: "hidden", border: "1px solid #eef0f3" }}>
-        <Table size="small">
+      <Paper elevation={0} sx={{ borderRadius: 2, overflowX: "auto", border: "1px solid #eef0f3" }}>
+        <Table size="small" sx={{ minWidth: 700 }}>
           <TableHead>
             <TableRow>
               <TableCell width={100}>Аудитория</TableCell>

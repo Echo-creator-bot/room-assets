@@ -1,6 +1,6 @@
-# Room & Assets
+# Room & Assets — Room Booking
 
-Fullstack-приложение для учёта аудиторий, инвентаря и бронирований.
+Fullstack-приложение для бронирования аудиторий в университете.
 
 ## Демо
 
@@ -8,22 +8,29 @@ Fullstack-приложение для учёта аудиторий, инвен�
 - **Бэкенд (Render):** https://room-assets-7phb.onrender.com
 - **OpenAPI:** https://room-assets-7phb.onrender.com/openapi.json
 
+## Функционал
+
+- **Каталог аудиторий** с поиском, фильтром по занятости и выбором даты.
+- **Бронирование на день**: одна аудитория — одна бронь на дату (проверка пересечений на бэкенде).
+- **Аутентификация**: регистрация и вход через БД (bcrypt-хеширование паролей).
+- **Роли**: гость (только просмотр каталога), пользователь (бронирование, свои настройки), администратор (управление аудиториями и всеми бронями).
+- **Настройки профиля**: редактирование имени, фамилии, occupation; выход.
+- **Страница «О проекте»** по клику на логотип.
+
 ## Стек
 
-- **Фронтенд:** TypeScript, React 19, Vite 8, MUI, MSW (моки), axios, clsx
-- **Бэкенд:** Node.js, Fastify 5, Prisma 6, PostgreSQL 17, TypeBox, Swagger
+- **Фронтенд:** TypeScript, React 19, Vite 8, MUI, axios, clsx
+- **Бэкенд:** Node.js, Fastify 5, Prisma 6, PostgreSQL 17, TypeBox, Swagger, bcryptjs
 - **Инфраструктура:** Docker Compose, NGINX, Scalar
 - **CI/CD:** GitHub Actions, GitHub Pages, Render
 
-## Структура проекта
+## Структура
 room-assets/
 ├── frontend/ # React + Vite + TS
 │ ├── src/
-│ │ ├── api/ # axios-инстанс, запросы
-│ │ ├── components/# Button, Header, RoomsTable
-│ │ ├── context/ # AuthProvider (localStorage)
-│ │ ├── mocks/ # MSW (data, handlers, browser)
-│ │ ├── pages/ # (заготовка)
+│ │ ├── api/ # axios-инстанс, запросы (rooms, bookings, auth)
+│ │ ├── components/# Button, Header, RoomsTable, BookingsTable, BookingForm, AuthDialog, Settings
+│ │ ├── context/ # AuthProvider (аутентификация через БД)
 │ │ └── ...
 │ └── Dockerfile
 ├── backend/ # Fastify + Prisma
@@ -39,35 +46,29 @@ room-assets/
 ├── compose.dev.yaml
 └── .github/workflows/ # CI/CD
 
-## Фронтенд
+## API
 
-- **Структура:** folder-by-type (`components`, `api`, `context`, `mocks`, `utils`).
-- **State-management:** React Context API (`AuthProvider`) для авторизации + локальное состояние компонентов (`useState`/`useEffect`).
-- **Обработка ошибок:** в `RoomsTable` — `try/catch`, состояния `loading`/`error`, вывод сообщения пользователю.
-- **Моки:** MSW перехватывает `/api/rooms` в dev-режиме (можно включить через `VITE_USE_MOCKS=true`).
-- **Стили:** CSS-модули + MUI.
-
-## Бэкенд
-
-- **Фреймворк:** Fastify 5 с плагинами `helmet`, `cors`, `rate-limit`, `swagger`.
-- **ORM:** Prisma 6, модели `User`, `Room`, `Booking`.
-- **Валидация:** TypeBox-схемы (`@sinclair/typebox` + `@fastify/type-provider-typebox`).
-- **Обработка ошибок:** единый `setErrorHandler` (формат Problem Details RFC 9457), `setNotFoundHandler`.
-- **Маршруты:** `/api/health`, `/api/users`, `/api/rooms` (GET, POST), `/openapi.json`.
+- `GET /api/health` — проверка живости
+- `GET /api/rooms` — список аудиторий
+- `POST /api/rooms` — создать аудиторию (админ)
+- `PATCH /api/rooms/:id` — обновить аудиторию (админ)
+- `DELETE /api/rooms/:id` — удалить аудиторию (админ)
+- `GET /api/bookings` — список броней (с пользователем и аудиторией)
+- `POST /api/bookings` — создать бронь (проверка пересечений → 409)
+- `PATCH /api/bookings/:id` — обновить время брони
+- `DELETE /api/bookings/:id` — удалить бронь
+- `POST /api/auth/register` — регистрация
+- `POST /api/auth/login` — вход
+- `GET /api/auth/me/:id` — получить пользователя
 
 ## CI/CD
 
-- **Frontend workflow** (`.github/workflows/frontend.yml`):
-  - Триггеры: `push` в `master` (при изменениях в `frontend/**`), `pull_request`, `workflow_dispatch`.
-  - Шаги: `npm ci` → `npm run build -- --base=/room-assets/` → деплой артефакта на GitHub Pages.
-- **Backend:** Render автоматически пересобирает Docker-образ при каждом пуше в `master` (Auto-Deploy On Commit).
-  - При старте контейнера выполняется `prisma migrate deploy` → миграции применяются к PostgreSQL на Render.
-- **Секреты:** `.env` не коммитится, `DATABASE_URL` задаётся в Render Environment Variables.
+- **Frontend workflow** (`.github/workflows/frontend.yml`): триггеры `push` в `master` (изменения в `frontend/**`), `pull_request`, `workflow_dispatch`. Шаги: `npm ci` → `npm run build -- --base=/room-assets/` → деплой артефакта на GitHub Pages.
+- **Backend:** Render автоматически пересобирает Docker-образ при каждом пуше в `master` (Auto-Deploy On Commit). При старте контейнера выполняется `prisma migrate deploy`, применяя миграции к PostgreSQL на Render.
+- **Админ на продакшене:** создаётся автоматически из переменных окружения `ADMIN_LOGIN` и `ADMIN_PASSWORD` (заданы в Render Environment).
+- **Секреты:** `.env` не коммитится, `DATABASE_URL` и `ADMIN_*` задаются в Render Environment Variables.
 
-## Самая интересная тема
+## Локальный запуск
 
-Наиболее интересной оказалась настройка CI/CD и связка GitHub Pages ↔ Render: пришлось разобраться с CORS, `VITE_API_URL` и тем, как Vite вшивает переменные окружения в момент сборки. Планирую развиваться в этом направлении.
-
-## Пожелания по курсу
-
-Хотелось бы больше примеров с деплоем и разбором типичных ошибок (CORS, переменные окружения, миграции на хостинге).
+```bash
+docker compose -f compose.base.yaml -f compose.dev.yaml up -d

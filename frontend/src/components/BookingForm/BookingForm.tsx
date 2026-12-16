@@ -15,7 +15,8 @@ export function BookingForm({ initialRoomId, onCreated }: Props) {
   const { user } = useAuth();
   const [rooms, setRooms] = useState<RoomDto[]>([]);
   const [roomId, setRoomId] = useState(initialRoomId ?? "");
-  const [date, setDate] = useState("");
+  const today = new Date().toISOString().slice(0, 10);
+  const [date, setDate] = useState(today);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
