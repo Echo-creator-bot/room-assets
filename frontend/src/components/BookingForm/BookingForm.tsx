@@ -15,8 +15,7 @@ export function BookingForm({ initialRoomId, onCreated }: Props) {
   const { user } = useAuth();
   const [rooms, setRooms] = useState<RoomDto[]>([]);
   const [roomId, setRoomId] = useState(initialRoomId ?? "");
-  const [startTime, setStartTime] = useState("");
-  const [endTime, setEndTime] = useState("");
+  const [date, setDate] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -38,17 +37,13 @@ export function BookingForm({ initialRoomId, onCreated }: Props) {
       setError("Нужно войти в систему");
       return;
     }
-    if (!roomId || !startTime || !endTime) {
-      setError("Заполните все поля");
+    if (!roomId || !date) {
+      setError("Выберите аудиторию и дату");
       return;
     }
 
-    const start = new Date(startTime);
-    const end = new Date(endTime);
-    if (start >= end) {
-      setError("Дата конца должна быть позже начала");
-      return;
-    }
+  const start = new Date(`${date}T00:00:00.000Z`);
+const end = new Date(`${date}T23:59:59.999Z`);
 
     try {
       setSubmitting(true);
@@ -59,8 +54,7 @@ export function BookingForm({ initialRoomId, onCreated }: Props) {
         endTime: end.toISOString(),
       });
       setSuccess("Бронирование создано");
-      setStartTime("");
-      setEndTime("");
+      setDate("");
       onCreated?.();
     } catch (e: any) {
       const detail = e?.response?.data?.detail || e?.message || "Ошибка создания";
@@ -90,18 +84,11 @@ export function BookingForm({ initialRoomId, onCreated }: Props) {
           </TextField>
 
           <TextField
-            label="Начало"
-            type="datetime-local"
-            value={startTime}
-            onChange={(e) => setStartTime(e.target.value)}
-            fullWidth
-          />
-
-          <TextField
-            label="Конец"
-            type="datetime-local"
-            value={endTime}
-            onChange={(e) => setEndTime(e.target.value)}
+            label="Дата"
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            slotProps={{ inputLabel: { shrink: true } }}
             fullWidth
           />
 

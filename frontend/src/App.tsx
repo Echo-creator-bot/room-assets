@@ -28,6 +28,7 @@ function App() {
       setAuthOpen(true);
       return;
     }
+    if (id === "catalog") setRefreshKey((k) => k + 1);
     setActive(id);
   };
 
@@ -51,7 +52,7 @@ function App() {
       />
       <Container maxWidth="lg">
         <Box sx={{ my: 2 }}>
-          {active === "catalog" && <RoomsTable onBook={handleBookFromCatalog} />}
+          {active === "catalog" && <RoomsTable onBook={handleBookFromCatalog} refreshKey={refreshKey} />}
           {active === "bookings" && (
             <>
               <BookingForm

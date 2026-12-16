@@ -13,16 +13,6 @@ import { fetchRooms, updateRoom, deleteRoom, type RoomDto } from "@/api/roomsApi
 import { fetchBookings, type BookingDto } from "@/api/bookingsApi";
 import { useAuth } from "@/context/auth";
 
-const STATUS_LABEL: Record<RoomDto["status"], string> = {
-  available: "Доступна",
-  booked: "Забронирована",
-  maintenance: "На обслуживании",
-};
-const STATUS_COLOR: Record<RoomDto["status"], "success" | "warning" | "default"> = {
-  available: "success",
-  booked: "warning",
-  maintenance: "default",
-};
 const EQUIP_LABEL: Record<string, string> = {
   projector: "Проектор", microphone: "Микрофон", wifi: "Wi-Fi",
   computers: "Компьютеры", board: "Доска",
@@ -42,16 +32,17 @@ function isSameDay(iso: string, dateStr: string) {
 
 interface Props {
   onBook?: (roomId: string) => void;
+  refreshKey?: number;
 }
 
-export function RoomsTable({ onBook }: Props) {
+export function RoomsTable({ onBook, refreshKey }: Props) {
   const { isAdmin } = useAuth();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [items, setItems] = useState<RoomDto[]>([]);
   const [bookings, setBookings] = useState<BookingDto[]>([]);
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [occupancyFilter, setOccupancyFilter] = useState<string>("all");
   const [selectedDate, setSelectedDate] = useState<string>(todayISO());
 
   const [viewOpen, setViewOpen] = useState(false);
@@ -80,7 +71,11 @@ export function RoomsTable({ onBook }: Props) {
 
   useEffect(() => {
     load();
-  }, []);
+  }, [refreshKey]);
+
+  const getRoomBookingOnDate = (roomId: string): BookingDto | undefined => {
+    return bookings.find((b) => b.roomId === roomId && isSameDay(b.startTime, selectedDate));
+  };
 
   const filtered = useMemo(() => {
     return items.filter((r) => {
@@ -88,14 +83,15 @@ export function RoomsTable({ onBook }: Props) {
         search.trim() === "" ||
         r.name.toLowerCase().includes(search.toLowerCase()) ||
         r.code.toLowerCase().includes(search.toLowerCase());
-      const matchesStatus = statusFilter === "all" || r.status === statusFilter;
-      return matchesSearch && matchesStatus;
+      const booking = getRoomBookingOnDate(r.id);
+      const isBusy = !!booking;
+      const matchesOccupancy =
+        occupancyFilter === "all" ||
+        (occupancyFilter === "free" && !isBusy) ||
+        (occupancyFilter === "busy" && isBusy);
+      return matchesSearch && matchesOccupancy;
     });
-  }, [items, search, statusFilter]);
-
-  const getRoomBookingOnDate = (roomId: string): BookingDto | undefined => {
-    return bookings.find((b) => b.roomId === roomId && isSameDay(b.startTime, selectedDate));
-  };
+  }, [items, bookings, search, occupancyFilter, selectedDate]);
 
   const openView = (r: RoomDto) => {
     setViewRoom(r);
@@ -170,15 +166,14 @@ export function RoomsTable({ onBook }: Props) {
         <TextField
           select
           size="small"
-          label="Статус"
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
+          label="Занятость"
+          value={occupancyFilter}
+          onChange={(e) => setOccupancyFilter(e.target.value)}
           sx={{ minWidth: 180 }}
         >
           <MenuItem value="all">Все</MenuItem>
-          <MenuItem value="available">Доступна</MenuItem>
-          <MenuItem value="booked">Забронирована</MenuItem>
-          <MenuItem value="maintenance">На обслуживании</MenuItem>
+          <MenuItem value="free">Свободна</MenuItem>
+          <MenuItem value="busy">Занята</MenuItem>
         </TextField>
         <TextField
           size="small"
@@ -186,7 +181,13 @@ export function RoomsTable({ onBook }: Props) {
           type="date"
           value={selectedDate}
           onChange={(e) => setSelectedDate(e.target.value)}
-          sx={{ minWidth: 180 }}
+          slotProps={{ inputLabel: { shrink: true } }}
+          sx={{
+            minWidth: 180,
+            '& input[type="date"]::-webkit-calendar-picker-indicator': {
+              filter: 'brightness(0)',
+            },
+          }}
         />
       </Stack>
 
@@ -198,8 +199,7 @@ export function RoomsTable({ onBook }: Props) {
               <TableCell>Название</TableCell>
               <TableCell width={140} align="right">Вместимость</TableCell>
               <TableCell>Оборудование</TableCell>
-              <TableCell width={150}>Статус</TableCell>
-              <TableCell width={180}>Занятость</TableCell>
+              <TableCell width={160}>Занятость на дату</TableCell>
               <TableCell width={140} align="center">Действия</TableCell>
             </TableRow>
           </TableHead>
@@ -222,14 +222,6 @@ export function RoomsTable({ onBook }: Props) {
                     <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
                       {r.equipment.map((k) => <Chip key={k} label={EQUIP_LABEL[k] ?? k} size="small" variant="outlined" />)}
                     </Stack>
-                  </TableCell>
-                  <TableCell>
-                    <Chip
-                      label={STATUS_LABEL[r.status]}
-                      size="small"
-                      color={STATUS_COLOR[r.status]}
-                      variant={r.status === "maintenance" ? "outlined" : "filled"}
-                    />
                   </TableCell>
                   <TableCell>
                     {booking ? (
@@ -267,7 +259,7 @@ export function RoomsTable({ onBook }: Props) {
             })}
             {filtered.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7} align="center">
+                <TableCell colSpan={6} align="center">
                   <Typography color="text.secondary" sx={{ py: 2 }}>Ничего не найдено</Typography>
                 </TableCell>
               </TableRow>
@@ -284,7 +276,6 @@ export function RoomsTable({ onBook }: Props) {
             <Stack spacing={1} sx={{ mt: 1 }}>
               <Typography><b>Название:</b> {viewRoom.name}</Typography>
               <Typography><b>Вместимость:</b> {viewRoom.capacity}</Typography>
-              <Typography><b>Статус:</b> {STATUS_LABEL[viewRoom.status]}</Typography>
               <Typography><b>Оборудование:</b> {viewRoom.equipment.map((e) => EQUIP_LABEL[e] ?? e).join(", ") || "—"}</Typography>
             </Stack>
           )}
