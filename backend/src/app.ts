@@ -22,7 +22,10 @@ export async function buildApp(): Promise<FastifyInstance> {
   }).withTypeProvider<TypeBoxTypeProvider>()
 
   await app.register(helmet)
-  await app.register(cors, { origin: true })
+  await app.register(cors, {
+  origin: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+})
   await app.register(rateLimit, { max: 100, timeWindow: '1 minute' })
 
   await app.register(swagger, {
