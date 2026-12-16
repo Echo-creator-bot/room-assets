@@ -37,6 +37,26 @@ export async function buildApp(): Promise<FastifyInstance> {
   })
 
   await app.register(prismaPlugin)
+    // Автосоздание админа из переменных окружения (если заданы)
+  const adminLogin = process.env.ADMIN_LOGIN
+  const adminPassword = process.env.ADMIN_PASSWORD
+  if (adminLogin && adminPassword) {
+    const existing = await app.prisma.user.findUnique({ where: { login: adminLogin } })
+    if (!existing) {
+      const hash = await bcrypt.hash(adminPassword, 10)
+      await app.prisma.user.create({
+        data: {
+          login: adminLogin,
+          password: hash,
+          firstName: 'Администратор',
+          lastName: 'Системы',
+          role: 'admin',
+          occupation: 'администратор',
+        },
+      })
+      app.log.info(`Admin user "${adminLogin}" created from env`)
+    }
+  }
 
   app.get('/openapi.json', async () => {
     return app.swagger()
