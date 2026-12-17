@@ -25,26 +25,26 @@ Fullstack-приложение для бронирования аудитори�
 - **CI/CD:** GitHub Actions, GitHub Pages, Render
 
 ## Структура
-room-assets/
-├── frontend/ # React + Vite + TS
-│ ├── src/
-│ │ ├── api/ # axios-инстанс, запросы (rooms, bookings, auth)
-│ │ ├── components/# Button, Header, RoomsTable, BookingsTable, BookingForm, AuthDialog, Settings
-│ │ ├── context/ # AuthProvider (аутентификация через БД)
-│ │ └── ...
-│ └── Dockerfile
-├── backend/ # Fastify + Prisma
-│ ├── src/
-│ │ ├── plugins/ # prisma.ts
-│ │ ├── app.ts # маршруты, обработчики ошибок
-│ │ ├── server.ts # запуск + graceful shutdown
-│ │ └── types.ts # TypeBox-схемы
-│ ├── prisma/ # schema.prisma + миграции
-│ └── Dockerfile
-├── nginx/ # единая точка входа (dev)
-├── compose.base.yaml
-├── compose.dev.yaml
-└── .github/workflows/ # CI/CD
+###room-assets/
+###├── frontend/ # React + Vite + TS
+###│ ├── src/
+###│ │ ├── api/ # axios-инстанс, запросы (rooms, bookings, auth)
+###│ │ ├── components/# Button, Header, RoomsTable, BookingsTable, BookingForm, AuthDialog, Settings
+###│ │ ├── context/ # AuthProvider (аутентификация через БД)
+###│ │ └── ...
+###│ └── Dockerfile
+###├── backend/ # Fastify + Prisma
+###│ ├── src/
+###│ │ ├── plugins/ # prisma.ts
+###│ │ ├── app.ts # маршруты, обработчики ошибок
+###│ │ ├── server.ts # запуск + graceful shutdown
+###│ │ └── types.ts # TypeBox-схемы
+###│ ├── prisma/ # schema.prisma + миграции
+###│ └── Dockerfile
+###├── nginx/ # единая точка входа (dev)
+###├── compose.base.yaml
+###├── compose.dev.yaml
+###└── .github/workflows/ # CI/CD
 
 ## API
 
