@@ -6,14 +6,16 @@ import {
   TextField, Button, Stack, Alert
 } from "@mui/material";
 import { DeleteOutlined, EditOutlined } from "@mui/icons-material";
+import { useTranslation } from "react-i18next";
 import {
   fetchBookings, deleteBooking, updateBooking,
   type BookingDto
 } from "@/api/bookingsApi";
+import { useAuth } from "@/context/auth";
 
 function formatLocal(iso: string) {
   const d = new Date(iso);
-  return d.toLocaleString("ru-RU", {
+  return d.toLocaleString(undefined, {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
@@ -23,13 +25,14 @@ function formatLocal(iso: string) {
 }
 
 export function BookingsTable() {
+  const { t } = useTranslation();
+  const { user, isAdmin } = useAuth();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [items, setItems] = useState<BookingDto[]>([]);
 
   const [editOpen, setEditOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
-  const [editUserName, setEditUserName] = useState("");
   const [editStart, setEditStart] = useState("");
   const [editEnd, setEditEnd] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
@@ -39,7 +42,9 @@ export function BookingsTable() {
     try {
       setLoading(true);
       const data = await fetchBookings(1);
-      setItems(data.items);
+      const all = data.items;
+      const filtered = isAdmin ? all : all.filter((b) => b.userId === user?.id);
+      setItems(filtered);
     } catch (e) {
       setError((e as Error).message || "Ошибка загрузки");
     } finally {
@@ -49,7 +54,7 @@ export function BookingsTable() {
 
   useEffect(() => {
     load();
-  }, []);
+  }, [isAdmin, user?.id]);
 
   const handleDelete = async (id: string) => {
     try {
@@ -71,28 +76,30 @@ export function BookingsTable() {
   const handleSave = async () => {
     if (!editId) return;
     setEditError(null);
-    if (!editUserName || !editStart || !editEnd) {
-      setEditError("Заполните все поля");
+    if (!editStart || !editEnd) {
+      setEditError(t("bookings.none"));
       return;
     }
     const start = new Date(editStart);
     const end = new Date(editEnd);
     if (start >= end) {
-      setEditError("Дата конца должна быть позже начала");
+      setEditError(t("bookings.none"));
       return;
     }
     try {
       setSaving(true);
-            const updated = await updateBooking(editId, {
+      const updated = await updateBooking(editId, {
         startTime: start.toISOString(),
         endTime: end.toISOString(),
       });
       setItems((prev) => prev.map((b) => (b.id === editId ? { ...b, ...updated } : b)));
       setEditOpen(false);
-    } catch (e: any) {
-      const detail = e?.response?.data?.detail || e?.message || "Ошибка сохранения";
-      setEditError(detail);
-    } finally {
+        } catch (e: any) {
+      const status = e?.response?.status;
+      if (status === 409) setEditError(t("errors.conflict"));
+      else if (status === 400) setEditError(t("errors.validation"));
+      else setEditError(t("errors.generic"));
+    }finally {
       setSaving(false);
     }
   };
@@ -103,14 +110,14 @@ export function BookingsTable() {
   return (
     <>
       <Paper elevation={0} sx={{ borderRadius: 2, overflowX: "auto", border: "1px solid #eef0f3" }}>
-        <Table size="small" sx={{ minWidth: 700 }}>
+        <Table size="small" sx={{ minWidth: 600 }}>
           <TableHead>
             <TableRow>
-              <TableCell width={100}>Аудитория</TableCell>
-              <TableCell>Пользователь</TableCell>
-              <TableCell>Начало</TableCell>
-              <TableCell>Конец</TableCell>
-              <TableCell width={100} align="center">Действия</TableCell>
+              <TableCell width={100}>{t("bookings.room")}</TableCell>
+              <TableCell>{t("bookings.user")}</TableCell>
+              <TableCell>{t("bookings.start")}</TableCell>
+              <TableCell>{t("bookings.end")}</TableCell>
+              <TableCell width={100} align="center">{t("bookings.actions")}</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -121,10 +128,10 @@ export function BookingsTable() {
                 <TableCell>{formatLocal(b.startTime)}</TableCell>
                 <TableCell>{formatLocal(b.endTime)}</TableCell>
                 <TableCell align="center">
-                  <IconButton size="small" title="Редактировать" onClick={() => openEdit(b)}>
+                  <IconButton size="small" title={t("rooms.edit")} onClick={() => openEdit(b)}>
                     <EditOutlined fontSize="small" />
                   </IconButton>
-                  <IconButton size="small" color="error" title="Удалить" onClick={() => handleDelete(b.id)}>
+                  <IconButton size="small" color="error" title={t("rooms.delete")} onClick={() => handleDelete(b.id)}>
                     <DeleteOutlined fontSize="small" />
                   </IconButton>
                 </TableCell>
@@ -133,7 +140,7 @@ export function BookingsTable() {
             {items.length === 0 && (
               <TableRow>
                 <TableCell colSpan={5} align="center">
-                  <Typography color="text.secondary" sx={{ py: 2 }}>Бронирований пока нет</Typography>
+                  <Typography color="text.secondary" sx={{ py: 2 }}>{t("bookings.none")}</Typography>
                 </TableCell>
               </TableRow>
             )}
@@ -142,24 +149,18 @@ export function BookingsTable() {
       </Paper>
 
       <Dialog open={editOpen} onClose={() => setEditOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>Редактировать бронирование</DialogTitle>
+        <DialogTitle>{t("bookings.editTitle")}</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
             <TextField
-              label="Пользователь"
-              value={editUserName}
-              onChange={(e) => setEditUserName(e.target.value)}
-              fullWidth
-            />
-            <TextField
-              label="Начало"
+              label={t("bookings.start")}
               type="datetime-local"
               value={editStart}
               onChange={(e) => setEditStart(e.target.value)}
               fullWidth
             />
             <TextField
-              label="Конец"
+              label={t("bookings.end")}
               type="datetime-local"
               value={editEnd}
               onChange={(e) => setEditEnd(e.target.value)}
@@ -169,9 +170,9 @@ export function BookingsTable() {
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setEditOpen(false)}>Отмена</Button>
+          <Button onClick={() => setEditOpen(false)}>{t("auth.cancel")}</Button>
           <Button onClick={handleSave} variant="contained" disabled={saving}>
-            {saving ? "Сохранение..." : "Сохранить"}
+            {saving ? t("bookings.saving") : t("bookings.save")}
           </Button>
         </DialogActions>
       </Dialog>

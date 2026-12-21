@@ -50,15 +50,20 @@ export type Health = Static<typeof Health>
 export const AuthUser = T.Object({
   id: T.String(),
   login: T.String(),
+  email: T.String(),
   firstName: T.String(),
   lastName: T.String(),
   role: T.String(),
   occupation: T.Union([T.String(), T.Null()]),
+  locale: T.String(),
+  theme: T.String(),
+  emailVerified: T.Boolean(),
 })
 export type AuthUser = Static<typeof AuthUser>
 
 export const RegisterBody = T.Object({
   login: T.String({ minLength: 3 }),
+  email: T.String({ format: 'email' }),
   password: T.String({ minLength: 4 }),
   firstName: T.String({ minLength: 1 }),
   lastName: T.String({ minLength: 1 }),

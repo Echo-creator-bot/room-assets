@@ -6,11 +6,11 @@ export interface RoomDto {
   id: string;
   code: string;
   name: string;
+  nameEn?: string | null;
   capacity: number;
   equipment: string[];
   status: RoomStatus;
 }
-
 export interface RoomsResponseDto {
   items: RoomDto[];
   page: number;
@@ -26,6 +26,7 @@ export async function updateRoom(
   payload: {
     code?: string;
     name?: string;
+    nameEn?: string;
     capacity?: number;
     equipment?: string[];
     status?: string;
@@ -37,4 +38,15 @@ export async function updateRoom(
 
 export async function deleteRoom(id: string): Promise<void> {
   await http.delete(`/rooms/${id}`);
+}
+export async function createRoom(payload: {
+  code: string;
+  name: string;
+  nameEn?: string;
+  capacity: number;
+  equipment?: string[];
+  status?: string;
+}): Promise<RoomDto> {
+  const { data } = await http.post<RoomDto>("/rooms", payload);
+  return data;
 }

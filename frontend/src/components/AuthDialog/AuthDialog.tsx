@@ -4,6 +4,7 @@ import {
   TextField, Button, Stack, Alert, Tabs, Tab
 } from "@mui/material";
 import { useAuth } from "@/context/auth";
+import { useTranslation } from "react-i18next";
 
 interface Props {
   open: boolean;
@@ -11,12 +12,15 @@ interface Props {
 }
 
 export function AuthDialog({ open, onClose }: Props) {
+  const { t } = useTranslation();
   const { signIn, signUp } = useAuth();
   const [tab, setTab] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const [login, setLogin] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -24,7 +28,9 @@ export function AuthDialog({ open, onClose }: Props) {
 
   const reset = () => {
     setError(null);
+    setSuccess(null);
     setLogin("");
+    setEmail("");
     setPassword("");
     setFirstName("");
     setLastName("");
@@ -38,8 +44,9 @@ export function AuthDialog({ open, onClose }: Props) {
 
   const handleLogin = async () => {
     setError(null);
+    setSuccess(null);
     if (!login || !password) {
-      setError("Введите логин и пароль");
+      setError(t("errors.validation"));
       return;
     }
     try {
@@ -48,7 +55,10 @@ export function AuthDialog({ open, onClose }: Props) {
       reset();
       onClose();
     } catch (e: any) {
-      setError(e?.response?.data?.detail || "Неверный логин или пароль");
+      const status = e?.response?.status;
+      if (status === 401) setError(t("errors.unauthorized"));
+      else if (status === 403) setError(t("errors.emailNotVerified"));
+      else setError(t("errors.generic"));
     } finally {
       setLoading(false);
     }
@@ -56,17 +66,21 @@ export function AuthDialog({ open, onClose }: Props) {
 
   const handleRegister = async () => {
     setError(null);
-    if (!login || !password || !firstName || !lastName) {
-      setError("Заполните все обязательные поля");
+    setSuccess(null);
+    if (!login || !email || !password || !firstName || !lastName) {
+      setError(t("errors.validation"));
       return;
     }
     try {
       setLoading(true);
-      await signUp({ login, password, firstName, lastName, occupation: occupation || undefined });
+      await signUp({ login, email, password, firstName, lastName, occupation: occupation || undefined });
       reset();
-      onClose();
+      setSuccess(t("auth.checkEmail"));
     } catch (e: any) {
-      setError(e?.response?.data?.detail || "Ошибка регистрации");
+      const status = e?.response?.status;
+      if (status === 409) setError(t("errors.conflict"));
+      else if (status === 400) setError(t("errors.validation"));
+      else setError(t("errors.generic"));
     } finally {
       setLoading(false);
     }
@@ -74,34 +88,36 @@ export function AuthDialog({ open, onClose }: Props) {
 
   return (
     <Dialog open={open} onClose={handleClose} maxWidth="xs" fullWidth>
-      <DialogTitle>Вход в систему</DialogTitle>
+      <DialogTitle>{t("auth.loginTitle")}</DialogTitle>
       <DialogContent>
-        <Tabs value={tab} onChange={(_, v) => { setTab(v); setError(null); }} sx={{ mb: 2 }}>
-          <Tab label="Вход" />
-          <Tab label="Регистрация" />
+        <Tabs value={tab} onChange={(_, v) => { setTab(v); setError(null); setSuccess(null); }} sx={{ mb: 2 }}>
+          <Tab label={t("auth.loginBtn")} />
+          <Tab label={t("auth.register")} />
         </Tabs>
 
         <Stack spacing={2}>
-          <TextField label="Логин" value={login} onChange={(e) => setLogin(e.target.value)} fullWidth />
-          <TextField label="Пароль" type="password" value={password} onChange={(e) => setPassword(e.target.value)} fullWidth />
+          <TextField label={t("auth.loginField")} value={login} onChange={(e) => setLogin(e.target.value)} fullWidth />
+          <TextField label={t("auth.passwordField")} type="password" value={password} onChange={(e) => setPassword(e.target.value)} fullWidth />
 
           {tab === 1 && (
             <>
-              <TextField label="Фамилия" value={lastName} onChange={(e) => setLastName(e.target.value)} fullWidth />
-              <TextField label="Имя" value={firstName} onChange={(e) => setFirstName(e.target.value)} fullWidth />
-              <TextField label="Кто вы (студент/преподаватель)" value={occupation} onChange={(e) => setOccupation(e.target.value)} fullWidth />
+              <TextField label="Email" value={email} onChange={(e) => setEmail(e.target.value)} fullWidth />
+              <TextField label={t("auth.lastName")} value={lastName} onChange={(e) => setLastName(e.target.value)} fullWidth />
+              <TextField label={t("auth.firstName")} value={firstName} onChange={(e) => setFirstName(e.target.value)} fullWidth />
+              <TextField label={t("auth.occupation")} value={occupation} onChange={(e) => setOccupation(e.target.value)} fullWidth />
             </>
           )}
 
           {error && <Alert severity="error">{error}</Alert>}
+          {success && <Alert severity="success">{success}</Alert>}
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={handleClose}>Отмена</Button>
+        <Button onClick={handleClose}>{t("auth.cancel")}</Button>
         {tab === 0 ? (
-          <Button onClick={handleLogin} variant="contained" disabled={loading}>Войти</Button>
+          <Button onClick={handleLogin} variant="contained" disabled={loading}>{t("auth.loginBtn")}</Button>
         ) : (
-          <Button onClick={handleRegister} variant="contained" disabled={loading}>Зарегистрироваться</Button>
+          <Button onClick={handleRegister} variant="contained" disabled={loading}>{t("auth.registerBtn")}</Button>
         )}
       </DialogActions>
     </Dialog>

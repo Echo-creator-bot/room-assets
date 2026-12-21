@@ -5,6 +5,7 @@ import rateLimit from '@fastify/rate-limit'
 import swagger from '@fastify/swagger'
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox'
 import bcrypt from 'bcryptjs'
+import crypto from 'node:crypto'
 import {
   Health,
   User,
@@ -15,6 +16,7 @@ import {
   LoginBody,
 } from './types.js'
 import prismaPlugin from './plugins/prisma.js'
+import { sendVerificationEmail } from './email.js'
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
@@ -23,9 +25,9 @@ export async function buildApp(): Promise<FastifyInstance> {
 
   await app.register(helmet)
   await app.register(cors, {
-  origin: true,
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-})
+    origin: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  })
   await app.register(rateLimit, { max: 100, timeWindow: '1 minute' })
 
   await app.register(swagger, {
@@ -40,7 +42,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   })
 
   await app.register(prismaPlugin)
-    // Автосоздание админа из переменных окружения (если заданы)
+
   const adminLogin = process.env.ADMIN_LOGIN
   const adminPassword = process.env.ADMIN_PASSWORD
   if (adminLogin && adminPassword) {
@@ -50,11 +52,13 @@ export async function buildApp(): Promise<FastifyInstance> {
       await app.prisma.user.create({
         data: {
           login: adminLogin,
+          email: `${adminLogin}@roombooking.local`,
           password: hash,
           firstName: 'Администратор',
           lastName: 'Системы',
           role: 'admin',
           occupation: 'администратор',
+          emailVerified: true,
         },
       })
       app.log.info(`Admin user "${adminLogin}" created from env`)
@@ -168,7 +172,8 @@ export async function buildApp(): Promise<FastifyInstance> {
         select: { id: true, login: true, firstName: true, lastName: true, role: true },
       })
   )
-    app.patch(
+
+  app.patch(
     '/api/users/:id',
     {
       schema: {
@@ -186,6 +191,8 @@ export async function buildApp(): Promise<FastifyInstance> {
             firstName: { type: 'string' },
             lastName: { type: 'string' },
             occupation: { type: 'string' },
+            locale: { type: 'string' },
+            theme: { type: 'string' },
           },
         },
         response: {
@@ -206,6 +213,8 @@ export async function buildApp(): Promise<FastifyInstance> {
         firstName?: string
         lastName?: string
         occupation?: string
+        locale?: string
+        theme?: string
       }
       const existing = await app.prisma.user.findUnique({ where: { id } })
       if (!existing) {
@@ -223,15 +232,21 @@ export async function buildApp(): Promise<FastifyInstance> {
           firstName: body.firstName ?? existing.firstName,
           lastName: body.lastName ?? existing.lastName,
           occupation: body.occupation ?? existing.occupation,
+          locale: body.locale ?? existing.locale,
+          theme: body.theme ?? existing.theme,
         },
       })
       return reply.send({
         id: updated.id,
         login: updated.login,
+        email: updated.email,
         firstName: updated.firstName,
         lastName: updated.lastName,
         role: updated.role,
         occupation: updated.occupation,
+        locale: updated.locale,
+        theme: updated.theme,
+        emailVerified: updated.emailVerified,
       })
     }
   )
@@ -259,6 +274,7 @@ export async function buildApp(): Promise<FastifyInstance> {
                           id: { type: 'string' },
                           code: { type: 'string' },
                           name: { type: 'string' },
+                          nameEn: { type: ['string', 'null'] },
                           capacity: { type: 'number' },
                           equipment: { type: 'array', items: { type: 'string' } },
                           status: { type: 'string' },
@@ -294,6 +310,7 @@ export async function buildApp(): Promise<FastifyInstance> {
           properties: {
             code: { type: 'string' },
             name: { type: 'string' },
+            nameEn: { type: 'string' },
             capacity: { type: 'number' },
             equipment: { type: 'array', items: { type: 'string' } },
             status: { type: 'string' },
@@ -310,6 +327,7 @@ export async function buildApp(): Promise<FastifyInstance> {
                     id: { type: 'string' },
                     code: { type: 'string' },
                     name: { type: 'string' },
+                    nameEn: { type: ['string', 'null'] },
                     capacity: { type: 'number' },
                     equipment: { type: 'array', items: { type: 'string' } },
                     status: { type: 'string' },
@@ -325,6 +343,7 @@ export async function buildApp(): Promise<FastifyInstance> {
       const body = req.body as {
         code: string
         name: string
+        nameEn?: string
         capacity: number
         equipment?: string[]
         status?: string
@@ -333,6 +352,7 @@ export async function buildApp(): Promise<FastifyInstance> {
         data: {
           code: body.code,
           name: body.name,
+          nameEn: body.nameEn ?? null,
           capacity: body.capacity,
           equipment: body.equipment ?? [],
           status: body.status ?? 'available',
@@ -359,6 +379,7 @@ export async function buildApp(): Promise<FastifyInstance> {
           properties: {
             code: { type: 'string' },
             name: { type: 'string' },
+            nameEn: { type: 'string' },
             capacity: { type: 'number' },
             equipment: { type: 'array', items: { type: 'string' } },
             status: { type: 'string' },
@@ -375,6 +396,7 @@ export async function buildApp(): Promise<FastifyInstance> {
                     id: { type: 'string' },
                     code: { type: 'string' },
                     name: { type: 'string' },
+                    nameEn: { type: ['string', 'null'] },
                     capacity: { type: 'number' },
                     equipment: { type: 'array', items: { type: 'string' } },
                     status: { type: 'string' },
@@ -395,6 +417,7 @@ export async function buildApp(): Promise<FastifyInstance> {
       const body = req.body as {
         code?: string
         name?: string
+        nameEn?: string
         capacity?: number
         equipment?: string[]
         status?: string
@@ -414,6 +437,7 @@ export async function buildApp(): Promise<FastifyInstance> {
         data: {
           code: body.code ?? existing.code,
           name: body.name ?? existing.name,
+          nameEn: body.nameEn ?? existing.nameEn,
           capacity: body.capacity ?? existing.capacity,
           equipment: body.equipment ?? existing.equipment,
           status: body.status ?? existing.status,
@@ -492,6 +516,7 @@ export async function buildApp(): Promise<FastifyInstance> {
                               id: { type: 'string' },
                               code: { type: 'string' },
                               name: { type: 'string' },
+                              nameEn: { type: ['string', 'null'] },
                             },
                           },
                           user: {
@@ -519,7 +544,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     async () => {
       const items = await app.prisma.booking.findMany({
         include: {
-          room: { select: { id: true, code: true, name: true } },
+          room: { select: { id: true, code: true, name: true, nameEn: true } },
           user: { select: { id: true, firstName: true, lastName: true, login: true } },
         },
         orderBy: { startTime: 'asc' },
@@ -830,21 +855,79 @@ export async function buildApp(): Promise<FastifyInstance> {
       const user = await app.prisma.user.create({
         data: {
           login: body.login,
+          email: body.email,
           password: hash,
           firstName: body.firstName,
           lastName: body.lastName,
           role: 'user',
           occupation: body.occupation ?? null,
+          emailVerified: false,
+          verificationToken: crypto.randomUUID(),
         },
       })
+      if (user.verificationToken) {
+        await sendVerificationEmail(user.email, user.verificationToken)
+      }
       return reply.code(201).send({
         id: user.id,
         login: user.login,
+        email: user.email,
         firstName: user.firstName,
         lastName: user.lastName,
         role: user.role,
-        occupation: user.occupation ?? undefined,
+        occupation: user.occupation ?? null,
+        locale: user.locale,
+        theme: user.theme,
+        emailVerified: user.emailVerified,
       })
+    }
+  )
+
+  app.get(
+    '/api/auth/verify-email',
+    {
+      schema: {
+        operationId: 'verifyEmail',
+        tags: ['Auth'],
+        summary: 'Подтвердить email',
+        querystring: {
+          type: 'object',
+          properties: { token: { type: 'string' } },
+          required: ['token'],
+        },
+        response: {
+          200: {
+            description: 'OK',
+            content: {
+              'application/json': {
+                schema: { type: 'object', properties: { ok: { type: 'boolean' } } },
+              },
+            },
+          },
+          400: {
+            description: 'Invalid token',
+            content: { 'application/problem+json': { schema: ProblemDetails } },
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      const { token } = req.query as { token: string }
+      const user = await app.prisma.user.findFirst({ where: { verificationToken: token } })
+      if (!user) {
+        return reply.code(400).type('application/problem+json').send({
+          type: 'about:blank',
+          title: 'Invalid token',
+          status: 400,
+          detail: 'Verification token is invalid or expired',
+          instance: req.url,
+        } satisfies ProblemDetails)
+      }
+      await app.prisma.user.update({
+        where: { id: user.id },
+        data: { emailVerified: true, verificationToken: null },
+      })
+      return reply.send({ ok: true })
     }
   )
 
@@ -863,6 +946,10 @@ export async function buildApp(): Promise<FastifyInstance> {
           },
           401: {
             description: 'Invalid credentials',
+            content: { 'application/problem+json': { schema: ProblemDetails } },
+          },
+          403: {
+            description: 'Email not verified',
             content: { 'application/problem+json': { schema: ProblemDetails } },
           },
         },
@@ -890,13 +977,26 @@ export async function buildApp(): Promise<FastifyInstance> {
           instance: req.url,
         } satisfies ProblemDetails)
       }
+      if (!user.emailVerified) {
+        return reply.code(403).type('application/problem+json').send({
+          type: 'about:blank',
+          title: 'Email not verified',
+          status: 403,
+          detail: 'Please verify your email before signing in',
+          instance: req.url,
+        } satisfies ProblemDetails)
+      }
       return reply.send({
         id: user.id,
         login: user.login,
+        email: user.email,
         firstName: user.firstName,
         lastName: user.lastName,
         role: user.role,
-                occupation: user.occupation,
+        occupation: user.occupation ?? null,
+        locale: user.locale,
+        theme: user.theme,
+        emailVerified: user.emailVerified,
       })
     }
   )
@@ -940,11 +1040,98 @@ export async function buildApp(): Promise<FastifyInstance> {
       return reply.send({
         id: user.id,
         login: user.login,
+        email: user.email,
         firstName: user.firstName,
         lastName: user.lastName,
         role: user.role,
-                occupation: user.occupation,
+        occupation: user.occupation ?? null,
+        locale: user.locale,
+        theme: user.theme,
+        emailVerified: user.emailVerified,
       })
+    }
+  )
+
+  app.get(
+    '/api/users/:id/favorites',
+    {
+      schema: {
+        operationId: 'listFavorites',
+        tags: ['Users'],
+        summary: 'Список любимых аудиторий',
+        params: {
+          type: 'object',
+          properties: { id: { type: 'string' } },
+          required: ['id'],
+        },
+        response: {
+          200: {
+            description: 'OK',
+            content: {
+              'application/json': {
+                schema: { type: 'array', items: { type: 'string' } },
+              },
+            },
+          },
+        },
+      },
+    },
+    async (req) => {
+      const { id } = req.params as { id: string }
+      const favs = await app.prisma.userFavoriteRoom.findMany({ where: { userId: id } })
+      return favs.map((f) => f.roomId)
+    }
+  )
+
+  app.post(
+    '/api/users/:id/favorites/:roomId',
+    {
+      schema: {
+        operationId: 'addFavorite',
+        tags: ['Users'],
+        summary: 'Добавить аудиторию в любимые',
+        params: {
+          type: 'object',
+          properties: { id: { type: 'string' }, roomId: { type: 'string' } },
+          required: ['id', 'roomId'],
+        },
+        response: {
+          201: { description: 'Created' },
+        },
+      },
+    },
+    async (req, reply) => {
+      const { id, roomId } = req.params as { id: string; roomId: string }
+      await app.prisma.userFavoriteRoom.upsert({
+        where: { userId_roomId: { userId: id, roomId } },
+        update: {},
+        create: { userId: id, roomId },
+      })
+      return reply.code(201).send()
+    }
+  )
+
+  app.delete(
+    '/api/users/:id/favorites/:roomId',
+    {
+      schema: {
+        operationId: 'removeFavorite',
+        tags: ['Users'],
+        summary: 'Удалить аудиторию из любимых',
+        params: {
+          type: 'object',
+          properties: { id: { type: 'string' }, roomId: { type: 'string' } },
+          required: ['id', 'roomId'],
+        },
+        response: {
+          204: { description: 'Deleted' },
+        },
+      },
+    },
+    async (req, reply) => {
+      const { id, roomId } = req.params as { id: string; roomId: string }
+      await app.prisma.userFavoriteRoom.deleteMany({ where: { userId: id, roomId } })
+      return reply.code(204).send()
     }
   )
 

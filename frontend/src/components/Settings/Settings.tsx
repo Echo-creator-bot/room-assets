@@ -1,8 +1,13 @@
 import { useEffect, useState } from "react";
-import { Box, TextField, Button, Stack, Typography, Alert } from "@mui/material";
+import { Box, TextField, Button, Stack, Typography, Alert, MenuItem, Autocomplete } from "@mui/material";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "@/context/auth";
+import i18n from "@/i18n";
+import { fetchRooms, type RoomDto } from "@/api/roomsApi";
+import { fetchFavorites, addFavorite, removeFavorite } from "@/api/favoritesApi";
 
 export function Settings() {
+  const { t } = useTranslation();
   const { user, saveProfile, signOut } = useAuth();
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -11,27 +16,32 @@ export function Settings() {
   const [success, setSuccess] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const [rooms, setRooms] = useState<RoomDto[]>([]);
+  const [favorites, setFavorites] = useState<string[]>([]);
+
   useEffect(() => {
     if (user) {
       setFirstName(user.firstName);
       setLastName(user.lastName);
       setOccupation(user.occupation ?? "");
+      fetchRooms(1).then((d) => setRooms(d.items)).catch(() => {});
+      fetchFavorites(user.id).then(setFavorites).catch(() => {});
     }
   }, [user]);
 
-  if (!user) return <Typography>Вы не авторизованы</Typography>;
+  if (!user) return <Typography>{t("settings.login")}</Typography>;
 
   const handleSave = async () => {
     setError(null);
     setSuccess(null);
     if (!firstName || !lastName) {
-      setError("Имя и фамилия обязательны");
+      setError("Заполните имя и фамилию");
       return;
     }
     try {
       setSaving(true);
       await saveProfile({ firstName, lastName, occupation });
-      setSuccess("Профиль сохранён");
+      setSuccess(t("settings.saved"));
     } catch (e: any) {
       setError(e?.response?.data?.detail || "Ошибка сохранения");
     } finally {
@@ -39,25 +49,86 @@ export function Settings() {
     }
   };
 
+  const handleLanguageChange = async (locale: string) => {
+    i18n.changeLanguage(locale);
+    try {
+      await saveProfile({ locale });
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleThemeChange = async (theme: string) => {
+    try {
+      await saveProfile({ theme });
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleFavoritesChange = async (_: any, value: RoomDto[]) => {
+    const newIds = value.map((r) => r.id);
+    const toAdd = newIds.filter((id) => !favorites.includes(id));
+    const toRemove = favorites.filter((id) => !newIds.includes(id));
+    setFavorites(newIds);
+    try {
+      for (const id of toAdd) await addFavorite(user.id, id);
+      for (const id of toRemove) await removeFavorite(user.id, id);
+    } catch {
+      // ignore
+    }
+  };
+
   return (
     <Box sx={{ maxWidth: 500 }}>
-      <Typography variant="h5" sx={{ mb: 2 }}>Настройки профиля</Typography>
+      <Typography variant="h5" sx={{ mb: 2 }}>{t("settings.title")}</Typography>
       <Stack spacing={2}>
-        <TextField label="Логин" value={user.login} disabled fullWidth />
-        <TextField label="Роль" value={user.role} disabled fullWidth />
-        <TextField label="Фамилия" value={lastName} onChange={(e) => setLastName(e.target.value)} fullWidth />
-        <TextField label="Имя" value={firstName} onChange={(e) => setFirstName(e.target.value)} fullWidth />
-        <TextField label="Кто вы (студент/преподаватель)" value={occupation} onChange={(e) => setOccupation(e.target.value)} fullWidth />
+        <TextField label={t("settings.login")} value={user.login} disabled fullWidth />
+        <TextField label={t("settings.role")} value={user.role} disabled fullWidth />
+        <TextField label={t("settings.lastName")} value={lastName} onChange={(e) => setLastName(e.target.value)} fullWidth />
+        <TextField label={t("settings.firstName")} value={firstName} onChange={(e) => setFirstName(e.target.value)} fullWidth />
+        <TextField label={t("settings.occupation")} value={occupation} onChange={(e) => setOccupation(e.target.value)} fullWidth />
+
+        <TextField
+          select
+          label={t("settings.language")}
+          value={user.locale ?? "ru"}
+          onChange={(e) => handleLanguageChange(e.target.value)}
+          fullWidth
+        >
+          <MenuItem value="ru">Русский</MenuItem>
+          <MenuItem value="en">English</MenuItem>
+        </TextField>
+
+        <TextField
+          select
+          label={t("settings.theme")}
+          value={user.theme ?? "light"}
+          onChange={(e) => handleThemeChange(e.target.value)}
+          fullWidth
+        >
+          <MenuItem value="light">{t("settings.themeLight")}</MenuItem>
+          <MenuItem value="dark">{t("settings.themeDark")}</MenuItem>
+        </TextField>
+
+        <Autocomplete
+          multiple
+          options={rooms}
+          getOptionLabel={(r) => `${r.code} — ${r.name}`}
+          value={rooms.filter((r) => favorites.includes(r.id))}
+          onChange={handleFavoritesChange}
+          renderInput={(params) => <TextField {...params} label="Любимые аудитории" />}
+        />
 
         {error && <Alert severity="error">{error}</Alert>}
         {success && <Alert severity="success">{success}</Alert>}
 
         <Stack direction="row" spacing={2}>
           <Button variant="contained" onClick={handleSave} disabled={saving}>
-            {saving ? "Сохранение..." : "Сохранить"}
+            {saving ? t("settings.saving") : t("settings.save")}
           </Button>
           <Button variant="outlined" color="error" onClick={signOut}>
-            Выйти
+            {t("settings.logout")}
           </Button>
         </Stack>
       </Stack>

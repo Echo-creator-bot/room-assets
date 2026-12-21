@@ -9,26 +9,34 @@ datasource db {
 }
 
 model User {
-  id         String    @id @default(cuid())
-  login      String    @unique
-  password   String
-  firstName  String
-  lastName   String
-  role       String    @default("user") // user | admin
-  occupation String?   // "студент" / "преподаватель" — просто текст
-  createdAt  DateTime  @default(now())
-  bookings   Booking[]
+  id                String    @id @default(cuid())
+  login             String    @unique
+  email             String    @unique
+  password          String
+  firstName         String
+  lastName          String
+  role              String    @default("user")
+  occupation        String?
+  locale            String    @default("ru")
+  theme             String    @default("light")
+  emailVerified     Boolean   @default(false)
+  verificationToken String?
+  createdAt         DateTime  @default(now())
+  bookings          Booking[]
+    favorites UserFavoriteRoom[]
 }
 
 model Room {
   id        String    @id @default(cuid())
   code      String    @unique
   name      String
+  nameEn    String?
   capacity  Int
   equipment String[]
   status    String    @default("available")
   bookings  Booking[]
   createdAt DateTime  @default(now())
+    favoritedBy UserFavoriteRoom[]
 }
 
 model Booking {
@@ -42,4 +50,13 @@ model Booking {
   createdAt DateTime @default(now())
 
   @@index([roomId, startTime, endTime])
+}
+model UserFavoriteRoom {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roomId String
+  room   Room   @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roomId])
 }

@@ -3,14 +3,17 @@ import {
   Paper, Table, TableHead, TableRow, TableCell, TableBody,
   Chip, CircularProgress, Box, IconButton, Stack, Typography,
   TextField, MenuItem, InputAdornment,
-  Dialog, DialogTitle, DialogContent, DialogActions, Button, Alert
+  Dialog, DialogTitle, DialogContent, DialogActions, Button, Alert,
+  Autocomplete
 } from "@mui/material";
 import {
   VisibilityOutlined, EditOutlined, DeleteOutlined,
-  Groups2Outlined, SearchOutlined, EventAvailableOutlined
+  Groups2Outlined, SearchOutlined, EventAvailableOutlined, AddOutlined
 } from "@mui/icons-material";
-import { fetchRooms, updateRoom, deleteRoom, type RoomDto } from "@/api/roomsApi";
+import { useTranslation } from "react-i18next";
+import { fetchRooms, createRoom, updateRoom, deleteRoom, type RoomDto } from "@/api/roomsApi";
 import { fetchBookings, type BookingDto } from "@/api/bookingsApi";
+import { fetchFavorites } from "@/api/favoritesApi";
 import { useAuth } from "@/context/auth";
 
 const EQUIP_LABEL: Record<string, string> = {
@@ -36,13 +39,16 @@ interface Props {
 }
 
 export function RoomsTable({ onBook, refreshKey }: Props) {
-  const { isAdmin } = useAuth();
+  const { t, i18n } = useTranslation();
+  const { user, isAdmin } = useAuth();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [items, setItems] = useState<RoomDto[]>([]);
   const [bookings, setBookings] = useState<BookingDto[]>([]);
+  const [favorites, setFavorites] = useState<string[]>([]);
   const [search, setSearch] = useState("");
   const [occupancyFilter, setOccupancyFilter] = useState<string>("all");
+  const [equipmentFilter, setEquipmentFilter] = useState<string[]>([]);
   const [selectedDate, setSelectedDate] = useState<string>(todayISO());
 
   const [viewOpen, setViewOpen] = useState(false);
@@ -51,10 +57,20 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
   const [editOpen, setEditOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
+  const [editNameEn, setEditNameEn] = useState("");
   const [editCapacity, setEditCapacity] = useState<number>(0);
   const [editStatus, setEditStatus] = useState<string>("available");
   const [editError, setEditError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const [addOpen, setAddOpen] = useState(false);
+  const [addCode, setAddCode] = useState("");
+  const [addName, setAddName] = useState("");
+  const [addNameEn, setAddNameEn] = useState("");
+  const [addCapacity, setAddCapacity] = useState<number>(0);
+  const [addEquipment, setAddEquipment] = useState("");
+  const [addError, setAddError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
 
   const load = async () => {
     try {
@@ -71,14 +87,27 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
 
   useEffect(() => {
     load();
-  }, [refreshKey]);
+    if (user?.id) {
+      fetchFavorites(user.id).then(setFavorites).catch(() => {});
+    }
+  }, [refreshKey, user?.id]);
+
+  const allEquipment = useMemo(() => {
+    const set = new Set<string>();
+    items.forEach((r) => r.equipment.forEach((e) => set.add(e)));
+    return Array.from(set);
+  }, [items]);
 
   const getRoomBookingOnDate = (roomId: string): BookingDto | undefined => {
     return bookings.find((b) => b.roomId === roomId && isSameDay(b.startTime, selectedDate));
   };
 
+  const displayName = (r: RoomDto) => {
+    return i18n.language === "en" ? (r.nameEn || r.name) : r.name;
+  };
+
   const filtered = useMemo(() => {
-    return items.filter((r) => {
+    const list = items.filter((r) => {
       const matchesSearch =
         search.trim() === "" ||
         r.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -89,9 +118,18 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
         occupancyFilter === "all" ||
         (occupancyFilter === "free" && !isBusy) ||
         (occupancyFilter === "busy" && isBusy);
-      return matchesSearch && matchesOccupancy;
+      const matchesEquipment =
+        equipmentFilter.length === 0 ||
+        equipmentFilter.every((eq) => r.equipment.includes(eq));
+      return matchesSearch && matchesOccupancy && matchesEquipment;
     });
-  }, [items, bookings, search, occupancyFilter, selectedDate]);
+    // Сортировка: любимые первыми
+    return [...list].sort((a, b) => {
+      const aFav = favorites.includes(a.id) ? 0 : 1;
+      const bFav = favorites.includes(b.id) ? 0 : 1;
+      return aFav - bFav;
+    });
+  }, [items, bookings, search, occupancyFilter, equipmentFilter, selectedDate, favorites]);
 
   const openView = (r: RoomDto) => {
     setViewRoom(r);
@@ -101,6 +139,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
   const openEdit = (r: RoomDto) => {
     setEditId(r.id);
     setEditName(r.name);
+    setEditNameEn(r.nameEn ?? "");
     setEditCapacity(r.capacity);
     setEditStatus(r.status);
     setEditError(null);
@@ -111,33 +150,67 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
     if (!editId) return;
     setEditError(null);
     if (!editName || editCapacity <= 0) {
-      setEditError("Название и вместимость обязательны");
+      setEditError(t("rooms.capacity"));
       return;
     }
     try {
       setSaving(true);
       const updated = await updateRoom(editId, {
         name: editName,
+        nameEn: editNameEn || undefined,
         capacity: editCapacity,
         status: editStatus,
       });
       setItems((prev) => prev.map((r) => (r.id === editId ? { ...r, ...updated } : r)));
       setEditOpen(false);
     } catch (e: any) {
-      const detail = e?.response?.data?.detail || e?.message || "Ошибка сохранения";
-      setEditError(detail);
+      const status = e?.response?.status;
+      if (status === 400) setEditError(t("errors.validation"));
+      else setEditError(t("errors.generic"));
     } finally {
       setSaving(false);
     }
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Удалить аудиторию? Все её брони также будут удалены.")) return;
+    if (!confirm(t("rooms.deleteConfirm"))) return;
     try {
       await deleteRoom(id);
       setItems((prev) => prev.filter((r) => r.id !== id));
     } catch (e: any) {
-      alert(e?.response?.data?.detail || e?.message || "Ошибка удаления");
+      alert(e?.response?.data?.detail || "Ошибка удаления");
+    }
+  };
+
+  const handleAdd = async () => {
+    setAddError(null);
+    if (!addCode || !addName || addCapacity <= 0) {
+      setAddError(t("rooms.capacity"));
+      return;
+    }
+    try {
+      setAdding(true);
+      const created = await createRoom({
+        code: addCode,
+        name: addName,
+        nameEn: addNameEn || undefined,
+        capacity: addCapacity,
+        equipment: addEquipment.split(",").map((s) => s.trim()).filter(Boolean),
+        status: "available",
+      });
+      setItems((prev) => [...prev, created]);
+      setAddOpen(false);
+      setAddCode("");
+      setAddName("");
+      setAddNameEn("");
+      setAddCapacity(0);
+      setAddEquipment("");
+    } catch (e: any) {
+      const status = e?.response?.status;
+      if (status === 400) setAddError(t("errors.validation"));
+      else setAddError(t("errors.generic"));
+    } finally {
+      setAdding(false);
     }
   };
 
@@ -149,7 +222,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
       <Stack direction={{ xs: "column", sm: "row" }} spacing={2} sx={{ mb: 2, alignItems: "center" }}>
         <TextField
           size="small"
-          placeholder="Поиск по названию или номеру..."
+          placeholder={t("rooms.search")}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           slotProps={{
@@ -166,18 +239,28 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
         <TextField
           select
           size="small"
-          label="Занятость"
+          label={t("rooms.occupancy")}
           value={occupancyFilter}
           onChange={(e) => setOccupancyFilter(e.target.value)}
           sx={{ minWidth: 180 }}
         >
-          <MenuItem value="all">Все</MenuItem>
-          <MenuItem value="free">Свободна</MenuItem>
-          <MenuItem value="busy">Занята</MenuItem>
+          <MenuItem value="all">{t("rooms.all")}</MenuItem>
+          <MenuItem value="free">{t("rooms.free")}</MenuItem>
+          <MenuItem value="busy">{t("rooms.busy")}</MenuItem>
         </TextField>
+        <Autocomplete
+          multiple
+          size="small"
+          options={allEquipment}
+          getOptionLabel={(o) => EQUIP_LABEL[o] ?? o}
+          value={equipmentFilter}
+          onChange={(_, v) => setEquipmentFilter(v)}
+          renderInput={(params) => <TextField {...params} label={t("rooms.equipment")} />}
+          sx={{ minWidth: 220 }}
+        />
         <TextField
           size="small"
-          label="Дата"
+          label={t("rooms.date")}
           type="date"
           value={selectedDate}
           onChange={(e) => setSelectedDate(e.target.value)}
@@ -189,18 +272,23 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
             },
           }}
         />
+        {isAdmin && (
+          <Button variant="contained" startIcon={<AddOutlined />} onClick={() => setAddOpen(true)}>
+            {t("rooms.add")}
+          </Button>
+        )}
       </Stack>
 
       <Paper elevation={0} sx={{ borderRadius: 2, overflowX: "auto", border: "1px solid #eef0f3" }}>
         <Table size="small" sx={{ minWidth: 700 }}>
           <TableHead>
             <TableRow>
-              <TableCell width={100}>Номер</TableCell>
-              <TableCell>Название</TableCell>
-              <TableCell width={140} align="right">Вместимость</TableCell>
-              <TableCell>Оборудование</TableCell>
-              <TableCell width={160}>Занятость на дату</TableCell>
-              <TableCell width={140} align="center">Действия</TableCell>
+              <TableCell width={100}>{t("rooms.number")}</TableCell>
+              <TableCell>{t("rooms.name")}</TableCell>
+              <TableCell width={140} align="right">{t("rooms.capacity")}</TableCell>
+              <TableCell>{t("rooms.equipment")}</TableCell>
+              <TableCell width={160}>{t("rooms.occupancy")}</TableCell>
+              <TableCell width={140} align="center">{t("rooms.actions")}</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -210,7 +298,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
                 <TableRow key={r.id} hover>
                   <TableCell sx={{ color: "text.secondary" }}>{r.code}</TableCell>
                   <TableCell>
-                    <Typography sx={{ fontWeight: 600 }}>{r.name}</Typography>
+                    <Typography sx={{ fontWeight: 600 }}>{displayName(r)}</Typography>
                   </TableCell>
                   <TableCell align="right">
                     <Stack direction="row" spacing={1} sx={{ justifyContent: "flex-end", alignItems: "center" }}>
@@ -226,30 +314,30 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
                   <TableCell>
                     {booking ? (
                       <Chip
-                        label={`Занята: ${booking.user?.lastName ?? booking.user?.login ?? "—"}`}
+                        label={`${t("rooms.busy")}: ${booking.user?.lastName ?? booking.user?.login ?? "—"}`}
                         size="small"
                         color="error"
                       />
                     ) : (
-                      <Chip label="Свободна" size="small" color="success" variant="outlined" />
+                      <Chip label={t("rooms.free")} size="small" color="success" variant="outlined" />
                     )}
                   </TableCell>
                   <TableCell align="center">
-                    <IconButton size="small" title="Просмотр" onClick={() => openView(r)}>
+                    <IconButton size="small" title={t("rooms.view")} onClick={() => openView(r)}>
                       <VisibilityOutlined fontSize="small" />
                     </IconButton>
                     {isAdmin && (
                       <>
-                        <IconButton size="small" title="Редактировать" onClick={() => openEdit(r)}>
+                        <IconButton size="small" title={t("rooms.edit")} onClick={() => openEdit(r)}>
                           <EditOutlined fontSize="small" />
                         </IconButton>
-                        <IconButton size="small" color="error" title="Удалить" onClick={() => handleDelete(r.id)}>
+                        <IconButton size="small" color="error" title={t("rooms.delete")} onClick={() => handleDelete(r.id)}>
                           <DeleteOutlined fontSize="small" />
                         </IconButton>
                       </>
                     )}
                     {onBook && !booking && (
-                      <IconButton size="small" color="primary" title="Забронировать" onClick={() => onBook(r.id)}>
+                      <IconButton size="small" color="primary" title={t("rooms.book")} onClick={() => onBook(r.id)}>
                         <EventAvailableOutlined fontSize="small" />
                       </IconButton>
                     )}
@@ -260,7 +348,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
             {filtered.length === 0 && (
               <TableRow>
                 <TableCell colSpan={6} align="center">
-                  <Typography color="text.secondary" sx={{ py: 2 }}>Ничего не найдено</Typography>
+                  <Typography color="text.secondary" sx={{ py: 2 }}>{t("rooms.nothingFound")}</Typography>
                 </TableCell>
               </TableRow>
             )}
@@ -270,29 +358,30 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
 
       {/* Модалка просмотра */}
       <Dialog open={viewOpen} onClose={() => setViewOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>Аудитория {viewRoom?.code}</DialogTitle>
+        <DialogTitle>{viewRoom?.code}</DialogTitle>
         <DialogContent>
           {viewRoom && (
             <Stack spacing={1} sx={{ mt: 1 }}>
-              <Typography><b>Название:</b> {viewRoom.name}</Typography>
-              <Typography><b>Вместимость:</b> {viewRoom.capacity}</Typography>
-              <Typography><b>Оборудование:</b> {viewRoom.equipment.map((e) => EQUIP_LABEL[e] ?? e).join(", ") || "—"}</Typography>
+              <Typography><b>{t("rooms.name")}:</b> {displayName(viewRoom)}</Typography>
+              <Typography><b>{t("rooms.capacity")}:</b> {viewRoom.capacity}</Typography>
+              <Typography><b>{t("rooms.equipment")}:</b> {viewRoom.equipment.map((e) => EQUIP_LABEL[e] ?? e).join(", ") || "—"}</Typography>
             </Stack>
           )}
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setViewOpen(false)}>Закрыть</Button>
+          <Button onClick={() => setViewOpen(false)}>{t("auth.cancel")}</Button>
         </DialogActions>
       </Dialog>
 
       {/* Модалка редактирования */}
       <Dialog open={editOpen} onClose={() => setEditOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>Редактировать аудиторию</DialogTitle>
+        <DialogTitle>{t("rooms.edit")}</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField label="Название" value={editName} onChange={(e) => setEditName(e.target.value)} fullWidth />
+            <TextField label={t("rooms.name")} value={editName} onChange={(e) => setEditName(e.target.value)} fullWidth />
+            <TextField label="Название (англ)" value={editNameEn} onChange={(e) => setEditNameEn(e.target.value)} fullWidth />
             <TextField
-              label="Вместимость"
+              label={t("rooms.capacity")}
               type="number"
               value={editCapacity}
               onChange={(e) => setEditCapacity(Number(e.target.value))}
@@ -300,22 +389,54 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
             />
             <TextField
               select
-              label="Статус"
+              label={t("rooms.occupancy")}
               value={editStatus}
               onChange={(e) => setEditStatus(e.target.value)}
               fullWidth
             >
-              <MenuItem value="available">Доступна</MenuItem>
-              <MenuItem value="booked">Забронирована</MenuItem>
-              <MenuItem value="maintenance">На обслуживании</MenuItem>
+              <MenuItem value="available">{t("rooms.free")}</MenuItem>
+              <MenuItem value="booked">{t("rooms.busy")}</MenuItem>
+              <MenuItem value="maintenance">{t("rooms.busy")}</MenuItem>
             </TextField>
             {editError && <Alert severity="error">{editError}</Alert>}
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setEditOpen(false)}>Отмена</Button>
+          <Button onClick={() => setEditOpen(false)}>{t("auth.cancel")}</Button>
           <Button onClick={handleSave} variant="contained" disabled={saving}>
-            {saving ? "Сохранение..." : "Сохранить"}
+            {saving ? t("bookings.saving") : t("bookings.save")}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Модалка добавления */}
+      <Dialog open={addOpen} onClose={() => setAddOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>{t("rooms.add")}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <TextField label={t("rooms.number")} value={addCode} onChange={(e) => setAddCode(e.target.value)} fullWidth />
+            <TextField label={t("rooms.name")} value={addName} onChange={(e) => setAddName(e.target.value)} fullWidth />
+            <TextField label="Название (англ)" value={addNameEn} onChange={(e) => setAddNameEn(e.target.value)} fullWidth />
+            <TextField
+              label={t("rooms.capacity")}
+              type="number"
+              value={addCapacity}
+              onChange={(e) => setAddCapacity(Number(e.target.value))}
+              fullWidth
+            />
+            <TextField
+              label={t("rooms.equipment")}
+              value={addEquipment}
+              onChange={(e) => setAddEquipment(e.target.value)}
+              fullWidth
+            />
+            {addError && <Alert severity="error">{addError}</Alert>}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setAddOpen(false)}>{t("auth.cancel")}</Button>
+          <Button onClick={handleAdd} variant="contained" disabled={adding}>
+            {adding ? t("bookings.creating") : t("bookings.create")}
           </Button>
         </DialogActions>
       </Dialog>

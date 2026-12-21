@@ -6,6 +6,7 @@ import { getInitials } from "./header.utils";
 import { useAuth } from "@/context/auth";
 import { DomainRounded } from "@mui/icons-material";
 import { Button } from "@mui/material";
+import { useTranslation } from "react-i18next";
 
 export function Header({
   navItems = DEFAULT_NAV,
@@ -23,6 +24,7 @@ export function Header({
   onProfileClick?: () => void;
 }) {
   const { user } = useAuth();
+  const { t } = useTranslation();
 
   return (
     <header className={s.header}>
@@ -44,10 +46,10 @@ export function Header({
                 className={clsx(s.tab, active && s.tabActive)}
                 onClick={() => onNavigate(item.id)}
                 aria-current={active ? "page" : undefined}
-                title={item.label}
+                title={t(`nav.${item.id}`)}
               >
                 {item.icon && <item.icon className={s.tabIc} />}
-                <span>{item.label}</span>
+                <span>{t(`nav.${item.id}`)}</span>
               </button>
             );
           })}
@@ -62,7 +64,7 @@ export function Header({
             </Button>
           ) : (
             <Button size="small" variant="outlined" onClick={onAuthClick}>
-              Войти
+              {t("auth.login")}
             </Button>
           )}
 

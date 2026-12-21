@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Container, Box, Typography } from "@mui/material";
+import { Container, Box, Typography, ThemeProvider, CssBaseline } from "@mui/material";
 import { Header } from "@/components/Header";
 import { RoomsTable } from "@/components/RoomsTable";
 import { BookingsTable } from "@/components/BookingsTable";
@@ -7,15 +7,37 @@ import { BookingForm } from "@/components/BookingForm";
 import { AuthDialog } from "@/components/AuthDialog";
 import { Settings } from "@/components/Settings";
 import { useAuth } from "@/context/auth";
+import { lightTheme, darkTheme } from "@/theme";
 
 import "./App.css";
 
 function App() {
-  const { isAuthenticated } = useAuth();
+  const { user, isAuthenticated } = useAuth();
   const [active, setActive] = useState("catalog");
   const [refreshKey, setRefreshKey] = useState(0);
   const [authOpen, setAuthOpen] = useState(false);
   const [bookRoomId, setBookRoomId] = useState<string | undefined>(undefined);
+
+  const themeMode = user?.theme === "dark" ? "dark" : "light";
+  const theme = themeMode === "dark" ? darkTheme : lightTheme;
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get("token");
+    if (token) {
+      const apiUrl = import.meta.env.VITE_API_URL ?? "/api";
+      fetch(`${apiUrl}/auth/verify-email?token=${token}`)
+        .then((r) => {
+          if (r.ok) {
+            alert("Email подтверждён! Теперь можно войти.");
+            window.history.replaceState({}, "", window.location.pathname);
+          } else {
+            alert("Ошибка подтверждения");
+          }
+        })
+        .catch(() => alert("Ошибка подтверждения"));
+    }
+  }, []);
 
   useEffect(() => {
     if (!isAuthenticated && (active === "settings" || active === "bookings")) {
@@ -42,7 +64,8 @@ function App() {
   };
 
   return (
-    <>
+    <ThemeProvider theme={theme}>
+      <CssBaseline />
       <Header
         activeNavId={active}
         onNavigate={handleNavigate}
@@ -88,7 +111,7 @@ function App() {
       </Container>
 
       <AuthDialog open={authOpen} onClose={() => setAuthOpen(false)} />
-    </>
+    </ThemeProvider>
   );
 }
 

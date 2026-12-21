@@ -41,11 +41,12 @@
 
     "esModuleInterop": true,
   },
-      "exclude": [
+  "exclude": [
     "src/generated/prisma",
     "seed.ts",
     "create-admin.ts",
-    "seed-rooms.ts"
+    "seed-rooms.ts",
+    "delete-users.ts"
   ]
 
 }

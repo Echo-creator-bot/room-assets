@@ -1,13 +1,18 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { login as apiLogin, register as apiRegister, fetchMe, updateUser } from "@/api/authApi";
+import i18n from "@/i18n";
 
 export interface UserBrief {
   id: string;
   login: string;
+  email: string;
   firstName: string;
   lastName: string;
   role: string;
   occupation?: string | null;
+  locale?: string;
+  theme?: string;
+  emailVerified?: boolean;
 }
 
 export interface AuthContextValue {
@@ -16,10 +21,10 @@ export interface AuthContextValue {
   isAdmin: boolean;
   loading: boolean;
   signIn(login: string, password: string): Promise<void>;
-  signUp(payload: { login: string; password: string; firstName: string; lastName: string; occupation?: string }): Promise<void>;
+  signUp(payload: { login: string; email: string; password: string; firstName: string; lastName: string; occupation?: string }): Promise<void>;
   signOut(): void;
   update(patch: Partial<UserBrief>): void;
-  saveProfile(payload: { firstName?: string; lastName?: string; occupation?: string }): Promise<void>;
+  saveProfile(payload: { firstName?: string; lastName?: string; occupation?: string; locale?: string; theme?: string }): Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -37,6 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const saved = JSON.parse(raw) as { id: string };
           const fresh = await fetchMe(saved.id);
           setUser(fresh);
+          if (fresh.locale) i18n.changeLanguage(fresh.locale);
         }
       } catch {
         localStorage.removeItem(STORAGE_KEY);
@@ -55,17 +61,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(async (login: string, password: string) => {
     const u = await apiLogin({ login, password });
     setUser(u);
+    if (u.locale) i18n.changeLanguage(u.locale);
   }, []);
 
-  const signUp = useCallback(async (payload: { login: string; password: string; firstName: string; lastName: string; occupation?: string }) => {
-    const u = await apiRegister(payload);
-    setUser(u);
+  const signUp = useCallback(async (payload: { login: string; email: string; password: string; firstName: string; lastName: string; occupation?: string }) => {
+    await apiRegister(payload);
+    // Не логиним автоматически — пользователь должен подтвердить email
   }, []);
 
-  const signOut = useCallback(() => setUser(null), []);
+  const signOut = useCallback(() => {
+    setUser(null);
+    i18n.changeLanguage("ru");
+  }, []);
+
   const update = useCallback((p: Partial<UserBrief>) => setUser((u) => (u ? { ...u, ...p } : u)), []);
 
-  const saveProfile = useCallback(async (payload: { firstName?: string; lastName?: string; occupation?: string }) => {
+  const saveProfile = useCallback(async (payload: { firstName?: string; lastName?: string; occupation?: string; locale?: string; theme?: string }) => {
     if (!user) return;
     const updated = await updateUser(user.id, payload);
     setUser(updated);
