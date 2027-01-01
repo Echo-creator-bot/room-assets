@@ -22,6 +22,15 @@ interface Props {
   refreshKey?: number;
 }
 
+const RU_TO_EN: Record<string, string> = {
+  "проектор": "projector",
+  "микрофон": "microphone",
+  "wi-fi": "wifi",
+  "wifi": "wifi",
+  "компьютеры": "computers",
+  "доска": "board",
+};
+
 export function RoomsTable({ onBook, refreshKey }: Props) {
   const { t, i18n } = useTranslation();
   const theme = useTheme();
@@ -92,9 +101,17 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
   }, [items]);
 
   const equipLabel = (tag: string) => {
-    const key = `equip.${tag.toLowerCase()}`;
-    const translated = t(key);
-    return translated === key ? tag : translated;
+    const lower = tag.toLowerCase();
+    if (i18n.language === "en") {
+      const enTag = RU_TO_EN[lower] ?? lower;
+      const key = `equip.${enTag}`;
+      const translated = t(key);
+      return translated === key ? enTag : translated;
+    } else {
+      const key = `equip.${lower}`;
+      const translated = t(key);
+      return translated === key ? tag : translated;
+    }
   };
 
   const getRoomBooking = (roomId: string): BookingDto | undefined => {
