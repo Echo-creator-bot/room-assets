@@ -1,10 +1,9 @@
-import clsx from "clsx";
 import type { NavItem } from "./header.types";
 import { DEFAULT_NAV } from "./header.config";
 import { getInitials } from "./header.utils";
 import { useAuth } from "@/context/auth";
-import { DomainRounded, NotificationsNoneOutlined } from "@mui/icons-material";
-import { AppBar, Toolbar, Typography, Button, IconButton, Avatar, Box } from "@mui/material";
+import { DomainRounded } from "@mui/icons-material";
+import { AppBar, Toolbar, Typography, Button, Avatar, Box } from "@mui/material";
 import { useTranslation } from "react-i18next";
 
 export function Header({
