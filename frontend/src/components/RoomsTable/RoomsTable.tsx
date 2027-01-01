@@ -17,11 +17,6 @@ import { fetchFavorites } from "@/api/favoritesApi";
 import { useAuth } from "@/context/auth";
 import { PAIRS, getDefaultSchedule, pairToISO, getPairLabel } from "@/schedule";
 
-const EQUIP_LABEL: Record<string, string> = {
-  projector: "Проектор", microphone: "Микрофон", wifi: "Wi-Fi",
-  computers: "Компьютеры", board: "Доска",
-};
-
 interface Props {
   onBook?: (roomId: string) => void;
   refreshKey?: number;
@@ -89,6 +84,12 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
     items.forEach((r) => r.equipment.forEach((e) => set.add(e.trim().toLowerCase())));
     return Array.from(set);
   }, [items]);
+
+  const equipLabel = (tag: string) => {
+    const key = `equip.${tag.toLowerCase()}`;
+    const translated = t(key);
+    return translated === key ? tag : translated;
+  };
 
   const getRoomBooking = (roomId: string): BookingDto | undefined => {
     const { startTime, endTime } = pairToISO(selectedDate, selectedPair);
@@ -265,7 +266,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
           multiple
           size="small"
           options={allEquipment}
-          getOptionLabel={(o) => EQUIP_LABEL[o] ?? o}
+          getOptionLabel={(o) => equipLabel(o)}
           value={equipmentFilter}
           onChange={(_, v) => setEquipmentFilter(v)}
           renderInput={(params) => <TextField {...params} label={t("rooms.equipment")} />}
@@ -288,7 +289,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
         <TextField
           select
           size="small"
-          label="Пара"
+          label={t("rooms.time")}
           value={selectedPair}
           onChange={(e) => setSelectedPair(Number(e.target.value))}
           sx={{ minWidth: { xs: "100%", sm: 160 } }}
@@ -340,7 +341,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
                   </TableCell>
                   <TableCell>
                     <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
-                      {r.equipment.map((k) => <Chip key={k} label={EQUIP_LABEL[k] ?? k} size="small" variant="outlined" />)}
+                      {r.equipment.map((k) => <Chip key={k} label={equipLabel(k)} size="small" variant="outlined" />)}
                     </Stack>
                   </TableCell>
                   <TableCell>
@@ -390,34 +391,34 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
 
       {/* Модалка просмотра */}
       <Dialog open={viewOpen} onClose={() => setViewOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>Аудитория {viewRoom?.code} — {viewRoom && displayName(viewRoom)}</DialogTitle>
+        <DialogTitle>{t("rooms.viewTitle")} {viewRoom?.code} — {viewRoom && displayName(viewRoom)}</DialogTitle>
         <DialogContent>
           {viewRoom && (
             <Stack spacing={1.5} sx={{ mt: 1 }}>
               <Typography><b>{t("rooms.capacity")}:</b> {viewRoom.capacity}</Typography>
               <Typography>
                 <b>{t("rooms.equipment")}:</b>{" "}
-                {viewRoom.equipment.map((e) => EQUIP_LABEL[e] ?? e).join(", ") || "—"}
+                {viewRoom.equipment.map((e) => equipLabel(e)).join(", ") || "—"}
               </Typography>
               <Divider />
               <Typography>
-                <b>Занятость на {selectedDate}, пара {selectedPair}:</b>{" "}
+                <b>{t("rooms.occupancyOn")} {selectedDate}, {t("rooms.time")} {selectedPair}:</b>{" "}
                 {getRoomBooking(viewRoom.id) ? (
                   <Chip
-                    label={`Занята: ${getRoomBooking(viewRoom.id)?.user?.lastName ?? "—"}`}
+                    label={`${t("rooms.busy")}: ${getRoomBooking(viewRoom.id)?.user?.lastName ?? "—"}`}
                     size="small"
                     color="error"
                   />
                 ) : (
-                  <Chip label="Свободна" size="small" color="success" variant="outlined" />
+                  <Chip label={t("rooms.free")} size="small" color="success" variant="outlined" />
                 )}
               </Typography>
               <Divider />
               <Typography variant="subtitle2">
-                Бронирования этой аудитории ({roomBookings(viewRoom.id).length}):
+                {t("rooms.bookingsCount")} ({roomBookings(viewRoom.id).length}):
               </Typography>
               {roomBookings(viewRoom.id).length === 0 && (
-                <Typography color="text.secondary">Пока нет броней</Typography>
+                <Typography color="text.secondary">{t("rooms.noBookings")}</Typography>
               )}
               {roomBookings(viewRoom.id).map((b) => (
                 <Typography key={b.id} variant="body2">
@@ -438,7 +439,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
             <TextField label={t("rooms.name")} value={editName} onChange={(e) => setEditName(e.target.value)} fullWidth />
-            <TextField label="Название (англ)" value={editNameEn} onChange={(e) => setEditNameEn(e.target.value)} fullWidth />
+            <TextField label={t("rooms.nameEn")} value={editNameEn} onChange={(e) => setEditNameEn(e.target.value)} fullWidth />
             <TextField
               label={t("rooms.capacity")}
               type="number"
@@ -450,7 +451,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
               label={t("rooms.equipment")}
               value={editEquipment}
               onChange={(e) => setEditEquipment(e.target.value)}
-              helperText="Через запятую, например: projector, wifi"
+              helperText={t("rooms.equipmentHint")}
               fullWidth
             />
             <TextField
@@ -482,7 +483,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
           <Stack spacing={2} sx={{ mt: 1 }}>
             <TextField label={t("rooms.number")} value={addCode} onChange={(e) => setAddCode(e.target.value)} fullWidth />
             <TextField label={t("rooms.name")} value={addName} onChange={(e) => setAddName(e.target.value)} fullWidth />
-            <TextField label="Название (англ)" value={addNameEn} onChange={(e) => setAddNameEn(e.target.value)} fullWidth />
+            <TextField label={t("rooms.nameEn")} value={addNameEn} onChange={(e) => setAddNameEn(e.target.value)} fullWidth />
             <TextField
               label={t("rooms.capacity")}
               type="number"
@@ -494,7 +495,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
               label={t("rooms.equipment")}
               value={addEquipment}
               onChange={(e) => setAddEquipment(e.target.value)}
-              helperText="Через запятую, например: projector, wifi"
+              helperText={t("rooms.equipmentHint")}
               fullWidth
             />
             {addError && <Alert severity="error">{addError}</Alert>}

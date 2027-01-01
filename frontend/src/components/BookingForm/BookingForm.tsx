@@ -102,7 +102,7 @@ export function BookingForm({ initialRoomId, onCreated }: Props) {
 
           <TextField
             select
-            label="Пара"
+            label={t("rooms.time")}
             value={pair}
             onChange={(e) => setPair(Number(e.target.value))}
             fullWidth

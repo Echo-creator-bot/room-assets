@@ -7,7 +7,7 @@ import { fetchRooms, type RoomDto } from "@/api/roomsApi";
 import { fetchFavorites, addFavorite, removeFavorite } from "@/api/favoritesApi";
 
 export function Settings() {
-  const { t } = useTranslation();
+  const { t, i18n: i18nHook } = useTranslation();
   const { user, saveProfile, signOut } = useAuth();
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -35,7 +35,7 @@ export function Settings() {
     setError(null);
     setSuccess(null);
     if (!firstName || !lastName) {
-      setError("Заполните имя и фамилию");
+      setError(t("errors.validation"));
       return;
     }
     try {
@@ -87,7 +87,17 @@ export function Settings() {
         <TextField label={t("settings.role")} value={user.role} disabled fullWidth />
         <TextField label={t("settings.lastName")} value={lastName} onChange={(e) => setLastName(e.target.value)} fullWidth />
         <TextField label={t("settings.firstName")} value={firstName} onChange={(e) => setFirstName(e.target.value)} fullWidth />
-        <TextField label={t("settings.occupation")} value={occupation} onChange={(e) => setOccupation(e.target.value)} fullWidth />
+
+        <TextField
+          select
+          label={t("settings.occupation")}
+          value={occupation}
+          onChange={(e) => setOccupation(e.target.value)}
+          fullWidth
+        >
+          <MenuItem value="student">{t("auth.student")}</MenuItem>
+          <MenuItem value="teacher">{t("auth.teacher")}</MenuItem>
+        </TextField>
 
         <TextField
           select
@@ -114,10 +124,10 @@ export function Settings() {
         <Autocomplete
           multiple
           options={rooms}
-          getOptionLabel={(r) => `${r.code} — ${r.name}`}
+          getOptionLabel={(r) => `${r.code} — ${i18nHook.language === "en" ? (r.nameEn || r.name) : r.name}`}
           value={rooms.filter((r) => favorites.includes(r.id))}
           onChange={handleFavoritesChange}
-          renderInput={(params) => <TextField {...params} label="Любимые аудитории" />}
+          renderInput={(params) => <TextField {...params} label={t("settings.favorites")} />}
         />
 
         {error && <Alert severity="error">{error}</Alert>}

@@ -106,8 +106,8 @@ export function BookingsTable() {
             <TableRow>
               <TableCell width={100}>{t("bookings.room")}</TableCell>
               <TableCell>{t("bookings.user")}</TableCell>
-              <TableCell>Дата</TableCell>
-              <TableCell>{t("bookings.start")}</TableCell>
+              <TableCell>{t("bookings.date")}</TableCell>
+              <TableCell>{t("rooms.time")}</TableCell>
               <TableCell width={100} align="center">{t("bookings.actions")}</TableCell>
             </TableRow>
           </TableHead>
@@ -153,7 +153,7 @@ export function BookingsTable() {
             />
             <TextField
               select
-              label="Пара"
+              label={t("rooms.time")}
               value={editPair}
               onChange={(e) => setEditPair(Number(e.target.value))}
               fullWidth

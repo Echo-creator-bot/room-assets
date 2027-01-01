@@ -33,7 +33,8 @@ export function getCurrentPairNumber(now: Date = new Date()): number {
  * Возвращает дату и номер пары по умолчанию:
  * - если сейчас идёт пара — текущая пара сегодня;
  * - если до первой пары — первая пара сегодня;
- * - если после последней пары — первая пара завтра.
+ * - если после последней пары — первая пара завтра;
+ * - если перерыв — следующая пара сегодня.
  */
 export function getDefaultSchedule(now: Date = new Date()): { date: string; pair: number } {
   const minutes = now.getHours() * 60 + now.getMinutes();
@@ -49,19 +50,16 @@ export function getDefaultSchedule(now: Date = new Date()): { date: string; pair
     return `${y}-${m}-${day}`;
   };
 
-  // После последней пары — первая пара завтра
   if (minutes > lastEndMin) {
     const tomorrow = new Date(now);
     tomorrow.setDate(tomorrow.getDate() + 1);
     return { date: toDateStr(tomorrow), pair: 1 };
   }
 
-  // До первой пары — первая пара сегодня
   if (minutes < firstStartMin) {
     return { date: toDateStr(now), pair: 1 };
   }
 
-  // Ищем: если сейчас идёт пара — она; если перерыв — следующая
   for (const p of PAIRS) {
     const [sh, sm] = p.start.split(":").map(Number);
     const [eh, em] = p.end.split(":").map(Number);
@@ -72,7 +70,6 @@ export function getDefaultSchedule(now: Date = new Date()): { date: string; pair
     }
   }
 
-  // Если мы в перерыве — находим первую пару, которая ещё не началась
   for (const p of PAIRS) {
     const [sh, sm] = p.start.split(":").map(Number);
     const startMin = sh * 60 + sm;
@@ -81,7 +78,6 @@ export function getDefaultSchedule(now: Date = new Date()): { date: string; pair
     }
   }
 
-  // Fallback (не должен сработать)
   return { date: toDateStr(now), pair: PAIRS[PAIRS.length - 1].number };
 }
 
@@ -99,6 +95,6 @@ export function getPairLabel(iso: string): string {
   const mm = String(d.getUTCMinutes()).padStart(2, "0");
   const time = `${hh}:${mm}`;
   const pair = PAIRS.find((p) => p.start === time);
-  if (pair) return `Пара ${pair.number}: ${pair.start}–${pair.end}`;
+  if (pair) return `${pair.start}–${pair.end}`;
   return time;
 }

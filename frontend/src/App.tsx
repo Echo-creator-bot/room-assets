@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { Container, Box, Typography, ThemeProvider, CssBaseline } from "@mui/material";
+import { useTranslation } from "react-i18next";
 import { Header } from "@/components/Header";
 import { RoomsTable } from "@/components/RoomsTable";
 import { BookingsTable } from "@/components/BookingsTable";
@@ -13,6 +14,7 @@ import "./App.css";
 
 function App() {
   const { user, isAuthenticated } = useAuth();
+  const { t } = useTranslation();
   const [active, setActive] = useState("catalog");
   const [refreshKey, setRefreshKey] = useState(0);
   const [authOpen, setAuthOpen] = useState(false);
@@ -93,18 +95,11 @@ function App() {
           {active === "settings" && <Settings />}
           {active === "about" && (
             <Box sx={{ p: 3 }}>
-              <Typography variant="h4" sx={{ mb: 2 }}>Room Booking</Typography>
-              <Typography sx={{ mb: 1 }}>
-                Room Booking — это сервис для бронирования аудиторий в университете.
-              </Typography>
-              <Typography sx={{ mb: 1 }}>
-                Студенты и преподаватели могут находить свободные аудитории, бронировать их на нужное время,
-                а администраторы — управлять каталогом аудиторий и всеми бронированиями.
-              </Typography>
-              <Typography>
-                Сервис проверяет пересечения по времени: одну и ту же аудиторию нельзя забронировать
-                на пересекающийся интервал.
-              </Typography>
+              <Typography variant="h4" sx={{ mb: 2 }}>{t("about.title")}</Typography>
+              <Typography sx={{ mb: 1 }}>{t("about.text1")}</Typography>
+              <Typography sx={{ mb: 1 }}>{t("about.text2")}</Typography>
+              <Typography sx={{ mb: 1 }}>{t("about.text3")}</Typography>
+              <Typography>{t("about.text4")}</Typography>
             </Box>
           )}
         </Box>
