@@ -4,7 +4,7 @@ import {
   Chip, CircularProgress, Box, IconButton, Stack, Typography,
   TextField, MenuItem, InputAdornment,
   Dialog, DialogTitle, DialogContent, DialogActions, Button, Alert,
-  Autocomplete, Divider
+  Autocomplete, Divider, useTheme
 } from "@mui/material";
 import {
   VisibilityOutlined, EditOutlined, DeleteOutlined,
@@ -24,6 +24,7 @@ interface Props {
 
 export function RoomsTable({ onBook, refreshKey }: Props) {
   const { t, i18n } = useTranslation();
+  const theme = useTheme();
   const { user, isAdmin } = useAuth();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -297,7 +298,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
           sx={{
             minWidth: { xs: "100%", sm: 180 },
             '& input[type="date"]::-webkit-calendar-picker-indicator': {
-              filter: 'brightness(0)',
+              filter: theme.palette.mode === "dark" ? "brightness(0) invert(1)" : "brightness(0)",
             },
           }}
         />
