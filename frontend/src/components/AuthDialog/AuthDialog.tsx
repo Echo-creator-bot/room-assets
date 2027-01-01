@@ -1,7 +1,7 @@
 import { useState } from "react";
 import {
   Dialog, DialogTitle, DialogContent, DialogActions,
-  TextField, Button, Stack, Alert, Tabs, Tab, Typography
+  TextField, Button, Stack, Alert, Tabs, Tab, Typography, MenuItem
 } from "@mui/material";
 import { useAuth } from "@/context/auth";
 import { useTranslation } from "react-i18next";
@@ -24,7 +24,7 @@ export function AuthDialog({ open, onClose }: Props) {
   const [password, setPassword] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
-  const [occupation, setOccupation] = useState("");
+  const [occupation, setOccupation] = useState("student");
 
   const [step, setStep] = useState<"register" | "code">("register");
   const [pendingId, setPendingId] = useState<string | null>(null);
@@ -38,7 +38,7 @@ export function AuthDialog({ open, onClose }: Props) {
     setPassword("");
     setFirstName("");
     setLastName("");
-    setOccupation("");
+    setOccupation("student");
     setStep("register");
     setPendingId(null);
     setCode("");
@@ -80,10 +80,10 @@ export function AuthDialog({ open, onClose }: Props) {
     }
     try {
       setLoading(true);
-      const res = await signUp({ login, email, password, firstName, lastName, occupation: occupation || undefined });
+      const res = await signUp({ login, email, password, firstName, lastName, occupation });
       setPendingId(res.pendingId);
       setStep("code");
-      setSuccess("Код отправлен на почту. Введите его ниже.");
+      setSuccess(t("auth.checkEmail"));
     } catch (e: any) {
       const status = e?.response?.status;
       if (status === 409) setError(t("errors.conflict"));
@@ -135,7 +135,16 @@ export function AuthDialog({ open, onClose }: Props) {
                   <TextField label="Email" value={email} onChange={(e) => setEmail(e.target.value)} fullWidth />
                   <TextField label={t("auth.lastName")} value={lastName} onChange={(e) => setLastName(e.target.value)} fullWidth />
                   <TextField label={t("auth.firstName")} value={firstName} onChange={(e) => setFirstName(e.target.value)} fullWidth />
-                  <TextField label={t("auth.occupation")} value={occupation} onChange={(e) => setOccupation(e.target.value)} fullWidth />
+                  <TextField
+                    select
+                    label={t("auth.occupation")}
+                    value={occupation}
+                    onChange={(e) => setOccupation(e.target.value)}
+                    fullWidth
+                  >
+                    <MenuItem value="student">{t("auth.student")}</MenuItem>
+                    <MenuItem value="teacher">{t("auth.teacher")}</MenuItem>
+                  </TextField>
                 </>
               )}
 
@@ -145,7 +154,7 @@ export function AuthDialog({ open, onClose }: Props) {
           </>
         ) : (
           <Stack spacing={2}>
-            <Typography>Мы отправили 4-значный код на ваш email. Введите его ниже.</Typography>
+            <Typography>{t("auth.checkEmail")}</Typography>
             <TextField
               label="Код из письма"
               value={code}
