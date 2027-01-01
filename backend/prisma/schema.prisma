@@ -60,3 +60,15 @@ model UserFavoriteRoom {
 
   @@unique([userId, roomId])
 }
+model PendingRegistration {
+  id        String   @id @default(cuid())
+  login     String
+  email     String
+  password  String
+  firstName String
+  lastName  String
+  occupation String?
+  code      String
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+}

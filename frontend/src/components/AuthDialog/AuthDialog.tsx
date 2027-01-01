@@ -1,7 +1,7 @@
 import { useState } from "react";
 import {
   Dialog, DialogTitle, DialogContent, DialogActions,
-  TextField, Button, Stack, Alert, Tabs, Tab
+  TextField, Button, Stack, Alert, Tabs, Tab, Typography
 } from "@mui/material";
 import { useAuth } from "@/context/auth";
 import { useTranslation } from "react-i18next";
@@ -13,7 +13,7 @@ interface Props {
 
 export function AuthDialog({ open, onClose }: Props) {
   const { t } = useTranslation();
-  const { signIn, signUp } = useAuth();
+  const { signIn, signUp, verifyCode } = useAuth();
   const [tab, setTab] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -26,6 +26,10 @@ export function AuthDialog({ open, onClose }: Props) {
   const [lastName, setLastName] = useState("");
   const [occupation, setOccupation] = useState("");
 
+  const [step, setStep] = useState<"register" | "code">("register");
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  const [code, setCode] = useState("");
+
   const reset = () => {
     setError(null);
     setSuccess(null);
@@ -35,6 +39,9 @@ export function AuthDialog({ open, onClose }: Props) {
     setFirstName("");
     setLastName("");
     setOccupation("");
+    setStep("register");
+    setPendingId(null);
+    setCode("");
   };
 
   const handleClose = () => {
@@ -73,9 +80,10 @@ export function AuthDialog({ open, onClose }: Props) {
     }
     try {
       setLoading(true);
-      await signUp({ login, email, password, firstName, lastName, occupation: occupation || undefined });
-      reset();
-      setSuccess(t("auth.checkEmail"));
+      const res = await signUp({ login, email, password, firstName, lastName, occupation: occupation || undefined });
+      setPendingId(res.pendingId);
+      setStep("code");
+      setSuccess("Код отправлен на почту. Введите его ниже.");
     } catch (e: any) {
       const status = e?.response?.status;
       if (status === 409) setError(t("errors.conflict"));
@@ -86,38 +94,79 @@ export function AuthDialog({ open, onClose }: Props) {
     }
   };
 
+  const handleVerifyCode = async () => {
+    setError(null);
+    setSuccess(null);
+    if (!pendingId || !code) {
+      setError(t("errors.validation"));
+      return;
+    }
+    try {
+      setLoading(true);
+      await verifyCode(pendingId, code);
+      reset();
+      onClose();
+    } catch (e: any) {
+      const status = e?.response?.status;
+      if (status === 400) setError("Неверный или просроченный код");
+      else setError(t("errors.generic"));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <Dialog open={open} onClose={handleClose} maxWidth="xs" fullWidth>
       <DialogTitle>{t("auth.loginTitle")}</DialogTitle>
       <DialogContent>
-        <Tabs value={tab} onChange={(_, v) => { setTab(v); setError(null); setSuccess(null); }} sx={{ mb: 2 }}>
-          <Tab label={t("auth.loginBtn")} />
-          <Tab label={t("auth.register")} />
-        </Tabs>
+        {step === "register" ? (
+          <>
+            <Tabs value={tab} onChange={(_, v) => { setTab(v); setError(null); setSuccess(null); }} sx={{ mb: 2 }}>
+              <Tab label={t("auth.loginBtn")} />
+              <Tab label={t("auth.register")} />
+            </Tabs>
 
-        <Stack spacing={2}>
-          <TextField label={t("auth.loginField")} value={login} onChange={(e) => setLogin(e.target.value)} fullWidth />
-          <TextField label={t("auth.passwordField")} type="password" value={password} onChange={(e) => setPassword(e.target.value)} fullWidth />
+            <Stack spacing={2}>
+              <TextField label={t("auth.loginField")} value={login} onChange={(e) => setLogin(e.target.value)} fullWidth />
+              <TextField label={t("auth.passwordField")} type="password" value={password} onChange={(e) => setPassword(e.target.value)} fullWidth />
 
-          {tab === 1 && (
-            <>
-              <TextField label="Email" value={email} onChange={(e) => setEmail(e.target.value)} fullWidth />
-              <TextField label={t("auth.lastName")} value={lastName} onChange={(e) => setLastName(e.target.value)} fullWidth />
-              <TextField label={t("auth.firstName")} value={firstName} onChange={(e) => setFirstName(e.target.value)} fullWidth />
-              <TextField label={t("auth.occupation")} value={occupation} onChange={(e) => setOccupation(e.target.value)} fullWidth />
-            </>
-          )}
+              {tab === 1 && (
+                <>
+                  <TextField label="Email" value={email} onChange={(e) => setEmail(e.target.value)} fullWidth />
+                  <TextField label={t("auth.lastName")} value={lastName} onChange={(e) => setLastName(e.target.value)} fullWidth />
+                  <TextField label={t("auth.firstName")} value={firstName} onChange={(e) => setFirstName(e.target.value)} fullWidth />
+                  <TextField label={t("auth.occupation")} value={occupation} onChange={(e) => setOccupation(e.target.value)} fullWidth />
+                </>
+              )}
 
-          {error && <Alert severity="error">{error}</Alert>}
-          {success && <Alert severity="success">{success}</Alert>}
-        </Stack>
+              {error && <Alert severity="error">{error}</Alert>}
+              {success && <Alert severity="success">{success}</Alert>}
+            </Stack>
+          </>
+        ) : (
+          <Stack spacing={2}>
+            <Typography>Мы отправили 4-значный код на ваш email. Введите его ниже.</Typography>
+            <TextField
+              label="Код из письма"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              fullWidth
+            />
+            {error && <Alert severity="error">{error}</Alert>}
+            {success && <Alert severity="success">{success}</Alert>}
+          </Stack>
+        )}
       </DialogContent>
       <DialogActions>
         <Button onClick={handleClose}>{t("auth.cancel")}</Button>
-        {tab === 0 ? (
-          <Button onClick={handleLogin} variant="contained" disabled={loading}>{t("auth.loginBtn")}</Button>
+        {step === "register" ? (
+          tab === 0 ? (
+            <Button onClick={handleLogin} variant="contained" disabled={loading}>{t("auth.loginBtn")}</Button>
+          ) : (
+            <Button onClick={handleRegister} variant="contained" disabled={loading}>{t("auth.registerBtn")}</Button>
+          )
         ) : (
-          <Button onClick={handleRegister} variant="contained" disabled={loading}>{t("auth.registerBtn")}</Button>
+          <Button onClick={handleVerifyCode} variant="contained" disabled={loading}>Подтвердить</Button>
         )}
       </DialogActions>
     </Dialog>

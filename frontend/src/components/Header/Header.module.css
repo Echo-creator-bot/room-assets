@@ -27,3 +27,44 @@
   .tab { padding: 6px 8px; }
   .userNm { display: none; }
 }
+@media (max-width: 900px) {
+  .row {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+  .app {
+    font-size: 16px;
+  }
+  .tab span {
+    display: none;
+  }
+  .tab {
+    padding: 6px 8px;
+  }
+  .nav {
+    gap: 4px;
+  }
+}
+
+@media (max-width: 600px) {
+  .row {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .brand {
+    flex: 1 1 auto;
+  }
+  .nav {
+    order: 3;
+    width: 100%;
+    justify-content: center;
+    margin-left: 0;
+    margin-top: 4px;
+  }
+  .spacer {
+    display: none;
+  }
+  .right {
+    gap: 8px;
+  }
+}

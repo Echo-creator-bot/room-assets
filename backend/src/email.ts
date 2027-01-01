@@ -10,13 +10,12 @@ const transporter = nodemailer.createTransport({
   },
 })
 
-export async function sendVerificationEmail(to: string, token: string) {
-  const verifyUrl = `${process.env.APP_URL ?? 'http://localhost:8080'}/verify-email?token=${token}`
+export async function sendVerificationCode(to: string, code: string) {
   await transporter.sendMail({
     from: `"Room Booking" <${process.env.SMTP_USER}>`,
     to,
-    subject: 'Подтвердите email',
-    html: `<p>Здравствуйте!</p><p>Подтвердите ваш email, перейдя по ссылке: <a href="${verifyUrl}">${verifyUrl}</a></p>`,
+    subject: 'Код подтверждения регистрации',
+    html: `<p>Здравствуйте!</p><p>Ваш код подтверждения: <b style="font-size:24px">${code}</b></p><p>Код действует 15 минут.</p>`,
   })
-  console.log('Verification email sent to', to)
+  console.log('Verification code sent to', to)
 }

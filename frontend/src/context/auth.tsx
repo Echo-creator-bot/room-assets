@@ -1,5 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { login as apiLogin, register as apiRegister, fetchMe, updateUser } from "@/api/authApi";
+import {
+  login as apiLogin,
+  register as apiRegister,
+  verifyCode as apiVerifyCode,
+  fetchMe,
+  updateUser,
+} from "@/api/authApi";
 import i18n from "@/i18n";
 
 export interface UserBrief {
@@ -21,7 +27,8 @@ export interface AuthContextValue {
   isAdmin: boolean;
   loading: boolean;
   signIn(login: string, password: string): Promise<void>;
-  signUp(payload: { login: string; email: string; password: string; firstName: string; lastName: string; occupation?: string }): Promise<void>;
+  signUp(payload: { login: string; email: string; password: string; firstName: string; lastName: string; occupation?: string }): Promise<{ pendingId: string; email: string }>;
+  verifyCode(pendingId: string, code: string): Promise<void>;
   signOut(): void;
   update(patch: Partial<UserBrief>): void;
   saveProfile(payload: { firstName?: string; lastName?: string; occupation?: string; locale?: string; theme?: string }): Promise<void>;
@@ -65,8 +72,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signUp = useCallback(async (payload: { login: string; email: string; password: string; firstName: string; lastName: string; occupation?: string }) => {
-    await apiRegister(payload);
-    // Не логиним автоматически — пользователь должен подтвердить email
+    return await apiRegister(payload);
+  }, []);
+
+  const verifyCode = useCallback(async (pendingId: string, code: string) => {
+    const u = await apiVerifyCode(pendingId, code);
+    setUser(u);
+    if (u.locale) i18n.changeLanguage(u.locale);
   }, []);
 
   const signOut = useCallback(() => {
@@ -80,6 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!user) return;
     const updated = await updateUser(user.id, payload);
     setUser(updated);
+    if (updated.locale) i18n.changeLanguage(updated.locale);
   }, [user]);
 
   const value = useMemo<AuthContextValue>(
@@ -90,11 +103,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading,
       signIn,
       signUp,
+      verifyCode,
       signOut,
       update,
       saveProfile,
     }),
-    [user, loading, signIn, signUp, signOut, update, saveProfile]
+    [user, loading, signIn, signUp, verifyCode, signOut, update, saveProfile]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -9,18 +9,20 @@ async function main() {
   if (existing) {
     await p.user.update({
       where: { login: 'admin' },
-      data: { role: 'admin', password: hash },
+      data: { role: 'admin', password: hash, emailVerified: true },
     });
     console.log('Админ обновлён');
   } else {
     await p.user.create({
       data: {
         login: 'admin',
+        email: 'admin@roombooking.local',
         password: hash,
         firstName: 'Администратор',
         lastName: 'Системы',
         role: 'admin',
         occupation: 'администратор',
+        emailVerified: true,
       },
     });
     console.log('Админ создан');

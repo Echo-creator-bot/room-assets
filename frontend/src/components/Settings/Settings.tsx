@@ -80,7 +80,7 @@ export function Settings() {
   };
 
   return (
-    <Box sx={{ maxWidth: 500 }}>
+    <Box sx={{ maxWidth: 500, px: { xs: 1, sm: 0 } }}>
       <Typography variant="h5" sx={{ mb: 2 }}>{t("settings.title")}</Typography>
       <Stack spacing={2}>
         <TextField label={t("settings.login")} value={user.login} disabled fullWidth />
@@ -123,7 +123,7 @@ export function Settings() {
         {error && <Alert severity="error">{error}</Alert>}
         {success && <Alert severity="success">{success}</Alert>}
 
-        <Stack direction="row" spacing={2}>
+        <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: "wrap" }}>
           <Button variant="contained" onClick={handleSave} disabled={saving}>
             {saving ? t("settings.saving") : t("settings.save")}
           </Button>

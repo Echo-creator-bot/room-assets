@@ -16,7 +16,7 @@ import {
   LoginBody,
 } from './types.js'
 import prismaPlugin from './plugins/prisma.js'
-import { sendVerificationEmail } from './email.js'
+import { sendVerificationCode } from './email.js'
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
@@ -348,13 +348,20 @@ export async function buildApp(): Promise<FastifyInstance> {
         equipment?: string[]
         status?: string
       }
+      const equipment = Array.from(
+        new Set(
+          (body.equipment ?? [])
+            .map((e) => e.trim().toLowerCase())
+            .filter((e) => e.length > 0)
+        )
+      )
       const room = await app.prisma.room.create({
         data: {
           code: body.code,
           name: body.name,
           nameEn: body.nameEn ?? null,
           capacity: body.capacity,
-          equipment: body.equipment ?? [],
+          equipment,
           status: body.status ?? 'available',
         },
       })
@@ -439,7 +446,15 @@ export async function buildApp(): Promise<FastifyInstance> {
           name: body.name ?? existing.name,
           nameEn: body.nameEn ?? existing.nameEn,
           capacity: body.capacity ?? existing.capacity,
-          equipment: body.equipment ?? existing.equipment,
+          equipment: body.equipment
+            ? Array.from(
+                new Set(
+                  body.equipment
+                    .map((e) => e.trim().toLowerCase())
+                    .filter((e) => e.length > 0)
+                )
+              )
+            : existing.equipment,
           status: body.status ?? existing.status,
         },
       })
@@ -825,15 +840,25 @@ export async function buildApp(): Promise<FastifyInstance> {
       schema: {
         operationId: 'register',
         tags: ['Auth'],
-        summary: 'Регистрация пользователя',
+        summary: 'Начать регистрацию (отправить код на email)',
         body: RegisterBody,
         response: {
           201: {
-            description: 'Created',
-            content: { 'application/json': { schema: AuthUser } },
+            description: 'Code sent',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    pendingId: { type: 'string' },
+                    email: { type: 'string' },
+                  },
+                },
+              },
+            },
           },
           409: {
-            description: 'Login already exists',
+            description: 'Login or email already exists',
             content: { 'application/problem+json': { schema: ProblemDetails } },
           },
         },
@@ -841,8 +866,8 @@ export async function buildApp(): Promise<FastifyInstance> {
     },
     async (req, reply) => {
       const body = req.body as RegisterBody
-      const existing = await app.prisma.user.findUnique({ where: { login: body.login } })
-      if (existing) {
+      const existingLogin = await app.prisma.user.findUnique({ where: { login: body.login } })
+      if (existingLogin) {
         return reply.code(409).type('application/problem+json').send({
           type: 'about:blank',
           title: 'Conflict',
@@ -851,24 +876,88 @@ export async function buildApp(): Promise<FastifyInstance> {
           instance: req.url,
         } satisfies ProblemDetails)
       }
+      const existingEmail = await app.prisma.user.findUnique({ where: { email: body.email } })
+      if (existingEmail) {
+        return reply.code(409).type('application/problem+json').send({
+          type: 'about:blank',
+          title: 'Conflict',
+          status: 409,
+          detail: 'Email already exists',
+          instance: req.url,
+        } satisfies ProblemDetails)
+      }
       const hash = await bcrypt.hash(body.password, 10)
-      const user = await app.prisma.user.create({
+      const code = String(Math.floor(1000 + Math.random() * 9000))
+      const pending = await app.prisma.pendingRegistration.create({
         data: {
           login: body.login,
           email: body.email,
           password: hash,
           firstName: body.firstName,
           lastName: body.lastName,
-          role: 'user',
           occupation: body.occupation ?? null,
-          emailVerified: false,
-          verificationToken: crypto.randomUUID(),
+          code,
+          expiresAt: new Date(Date.now() + 15 * 60 * 1000),
         },
       })
-      if (user.verificationToken) {
-        await sendVerificationEmail(user.email, user.verificationToken)
+      await sendVerificationCode(body.email, code)
+      return reply.code(201).send({ pendingId: pending.id, email: body.email })
+    }
+  )
+
+  app.post(
+    '/api/auth/verify-code',
+    {
+      schema: {
+        operationId: 'verifyCode',
+        tags: ['Auth'],
+        summary: 'Подтвердить код и создать пользователя',
+        body: {
+          type: 'object',
+          required: ['pendingId', 'code'],
+          properties: {
+            pendingId: { type: 'string' },
+            code: { type: 'string' },
+          },
+        },
+        response: {
+          200: {
+            description: 'User created',
+            content: { 'application/json': { schema: AuthUser } },
+          },
+          400: {
+            description: 'Invalid or expired code',
+            content: { 'application/problem+json': { schema: ProblemDetails } },
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      const body = req.body as { pendingId: string; code: string }
+      const pending = await app.prisma.pendingRegistration.findUnique({ where: { id: body.pendingId } })
+      if (!pending || pending.code !== body.code || pending.expiresAt < new Date()) {
+        return reply.code(400).type('application/problem+json').send({
+          type: 'about:blank',
+          title: 'Invalid code',
+          status: 400,
+          detail: 'Code is invalid or expired',
+          instance: req.url,
+        } satisfies ProblemDetails)
       }
-      return reply.code(201).send({
+      const user = await app.prisma.user.create({
+        data: {
+          login: pending.login,
+          email: pending.email,
+          password: pending.password,
+          firstName: pending.firstName,
+          lastName: pending.lastName,
+          role: 'user',
+          occupation: pending.occupation,
+          emailVerified: true,
+        },
+      })
+      await app.prisma.pendingRegistration.delete({ where: { id: pending.id } })
+      return reply.send({
         id: user.id,
         login: user.login,
         email: user.email,
@@ -880,54 +969,6 @@ export async function buildApp(): Promise<FastifyInstance> {
         theme: user.theme,
         emailVerified: user.emailVerified,
       })
-    }
-  )
-
-  app.get(
-    '/api/auth/verify-email',
-    {
-      schema: {
-        operationId: 'verifyEmail',
-        tags: ['Auth'],
-        summary: 'Подтвердить email',
-        querystring: {
-          type: 'object',
-          properties: { token: { type: 'string' } },
-          required: ['token'],
-        },
-        response: {
-          200: {
-            description: 'OK',
-            content: {
-              'application/json': {
-                schema: { type: 'object', properties: { ok: { type: 'boolean' } } },
-              },
-            },
-          },
-          400: {
-            description: 'Invalid token',
-            content: { 'application/problem+json': { schema: ProblemDetails } },
-          },
-        },
-      },
-    },
-    async (req, reply) => {
-      const { token } = req.query as { token: string }
-      const user = await app.prisma.user.findFirst({ where: { verificationToken: token } })
-      if (!user) {
-        return reply.code(400).type('application/problem+json').send({
-          type: 'about:blank',
-          title: 'Invalid token',
-          status: 400,
-          detail: 'Verification token is invalid or expired',
-          instance: req.url,
-        } satisfies ProblemDetails)
-      }
-      await app.prisma.user.update({
-        where: { id: user.id },
-        data: { emailVerified: true, verificationToken: null },
-      })
-      return reply.send({ ok: true })
     }
   )
 

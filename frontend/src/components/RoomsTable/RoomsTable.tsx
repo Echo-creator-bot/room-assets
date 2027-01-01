@@ -4,7 +4,7 @@ import {
   Chip, CircularProgress, Box, IconButton, Stack, Typography,
   TextField, MenuItem, InputAdornment,
   Dialog, DialogTitle, DialogContent, DialogActions, Button, Alert,
-  Autocomplete
+  Autocomplete, Divider
 } from "@mui/material";
 import {
   VisibilityOutlined, EditOutlined, DeleteOutlined,
@@ -15,23 +15,12 @@ import { fetchRooms, createRoom, updateRoom, deleteRoom, type RoomDto } from "@/
 import { fetchBookings, type BookingDto } from "@/api/bookingsApi";
 import { fetchFavorites } from "@/api/favoritesApi";
 import { useAuth } from "@/context/auth";
+import { PAIRS, getDefaultSchedule, pairToISO, getPairLabel } from "@/schedule";
 
 const EQUIP_LABEL: Record<string, string> = {
   projector: "Проектор", microphone: "Микрофон", wifi: "Wi-Fi",
   computers: "Компьютеры", board: "Доска",
 };
-
-function todayISO() {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
-function isSameDay(iso: string, dateStr: string) {
-  return iso.slice(0, 10) === dateStr;
-}
 
 interface Props {
   onBook?: (roomId: string) => void;
@@ -49,7 +38,9 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
   const [search, setSearch] = useState("");
   const [occupancyFilter, setOccupancyFilter] = useState<string>("all");
   const [equipmentFilter, setEquipmentFilter] = useState<string[]>([]);
-  const [selectedDate, setSelectedDate] = useState<string>(todayISO());
+  const initial = getDefaultSchedule();
+  const [selectedDate, setSelectedDate] = useState<string>(initial.date);
+  const [selectedPair, setSelectedPair] = useState<number>(initial.pair);
 
   const [viewOpen, setViewOpen] = useState(false);
   const [viewRoom, setViewRoom] = useState<RoomDto | null>(null);
@@ -60,6 +51,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
   const [editNameEn, setEditNameEn] = useState("");
   const [editCapacity, setEditCapacity] = useState<number>(0);
   const [editStatus, setEditStatus] = useState<string>("available");
+  const [editEquipment, setEditEquipment] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -94,12 +86,20 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
 
   const allEquipment = useMemo(() => {
     const set = new Set<string>();
-    items.forEach((r) => r.equipment.forEach((e) => set.add(e)));
+    items.forEach((r) => r.equipment.forEach((e) => set.add(e.trim().toLowerCase())));
     return Array.from(set);
   }, [items]);
 
-  const getRoomBookingOnDate = (roomId: string): BookingDto | undefined => {
-    return bookings.find((b) => b.roomId === roomId && isSameDay(b.startTime, selectedDate));
+  const getRoomBooking = (roomId: string): BookingDto | undefined => {
+    const { startTime, endTime } = pairToISO(selectedDate, selectedPair);
+    const slotStart = new Date(startTime).getTime();
+    const slotEnd = new Date(endTime).getTime();
+    return bookings.find((b) => {
+      if (b.roomId !== roomId) return false;
+      const bStart = new Date(b.startTime).getTime();
+      const bEnd = new Date(b.endTime).getTime();
+      return bStart < slotEnd && bEnd > slotStart;
+    });
   };
 
   const displayName = (r: RoomDto) => {
@@ -112,7 +112,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
         search.trim() === "" ||
         r.name.toLowerCase().includes(search.toLowerCase()) ||
         r.code.toLowerCase().includes(search.toLowerCase());
-      const booking = getRoomBookingOnDate(r.id);
+      const booking = getRoomBooking(r.id);
       const isBusy = !!booking;
       const matchesOccupancy =
         occupancyFilter === "all" ||
@@ -120,16 +120,23 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
         (occupancyFilter === "busy" && isBusy);
       const matchesEquipment =
         equipmentFilter.length === 0 ||
-        equipmentFilter.every((eq) => r.equipment.includes(eq));
+        equipmentFilter.every((eq) =>
+          r.equipment.map((e) => e.toLowerCase()).includes(eq.toLowerCase())
+        );
       return matchesSearch && matchesOccupancy && matchesEquipment;
     });
-    // Сортировка: любимые первыми
     return [...list].sort((a, b) => {
       const aFav = favorites.includes(a.id) ? 0 : 1;
       const bFav = favorites.includes(b.id) ? 0 : 1;
       return aFav - bFav;
     });
-  }, [items, bookings, search, occupancyFilter, equipmentFilter, selectedDate, favorites]);
+  }, [items, bookings, search, occupancyFilter, equipmentFilter, selectedDate, selectedPair, favorites]);
+
+  const roomBookings = (roomId: string) => {
+    return bookings
+      .filter((b) => b.roomId === roomId)
+      .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
+  };
 
   const openView = (r: RoomDto) => {
     setViewRoom(r);
@@ -142,6 +149,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
     setEditNameEn(r.nameEn ?? "");
     setEditCapacity(r.capacity);
     setEditStatus(r.status);
+    setEditEquipment(r.equipment.join(", "));
     setEditError(null);
     setEditOpen(true);
   };
@@ -160,6 +168,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
         nameEn: editNameEn || undefined,
         capacity: editCapacity,
         status: editStatus,
+        equipment: editEquipment.split(",").map((s) => s.trim()).filter(Boolean),
       });
       setItems((prev) => prev.map((r) => (r.id === editId ? { ...r, ...updated } : r)));
       setEditOpen(false);
@@ -219,7 +228,11 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
 
   return (
     <>
-      <Stack direction={{ xs: "column", sm: "row" }} spacing={2} sx={{ mb: 2, alignItems: "center" }}>
+      <Stack
+        direction={{ xs: "column", sm: "row" }}
+        spacing={2}
+        sx={{ mb: 2, alignItems: { xs: "stretch", sm: "center" }, flexWrap: "wrap", width: "100%" }}
+      >
         <TextField
           size="small"
           placeholder={t("rooms.search")}
@@ -234,7 +247,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
               ),
             },
           }}
-          sx={{ flex: 1 }}
+          sx={{ flex: 1, minWidth: 0 }}
         />
         <TextField
           select
@@ -242,7 +255,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
           label={t("rooms.occupancy")}
           value={occupancyFilter}
           onChange={(e) => setOccupancyFilter(e.target.value)}
-          sx={{ minWidth: 180 }}
+          sx={{ minWidth: { xs: "100%", sm: 180 } }}
         >
           <MenuItem value="all">{t("rooms.all")}</MenuItem>
           <MenuItem value="free">{t("rooms.free")}</MenuItem>
@@ -256,7 +269,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
           value={equipmentFilter}
           onChange={(_, v) => setEquipmentFilter(v)}
           renderInput={(params) => <TextField {...params} label={t("rooms.equipment")} />}
-          sx={{ minWidth: 220 }}
+          sx={{ minWidth: { xs: "100%", sm: 220 } }}
         />
         <TextField
           size="small"
@@ -266,14 +279,33 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
           onChange={(e) => setSelectedDate(e.target.value)}
           slotProps={{ inputLabel: { shrink: true } }}
           sx={{
-            minWidth: 180,
+            minWidth: { xs: "100%", sm: 180 },
             '& input[type="date"]::-webkit-calendar-picker-indicator': {
               filter: 'brightness(0)',
             },
           }}
         />
+        <TextField
+          select
+          size="small"
+          label="Пара"
+          value={selectedPair}
+          onChange={(e) => setSelectedPair(Number(e.target.value))}
+          sx={{ minWidth: { xs: "100%", sm: 160 } }}
+        >
+          {PAIRS.map((p) => (
+            <MenuItem key={p.number} value={p.number}>
+              {p.number}. {p.start}–{p.end}
+            </MenuItem>
+          ))}
+        </TextField>
         {isAdmin && (
-          <Button variant="contained" startIcon={<AddOutlined />} onClick={() => setAddOpen(true)}>
+          <Button
+            variant="contained"
+            startIcon={<AddOutlined />}
+            onClick={() => setAddOpen(true)}
+            sx={{ width: { xs: "100%", sm: "auto" } }}
+          >
             {t("rooms.add")}
           </Button>
         )}
@@ -293,7 +325,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
           </TableHead>
           <TableBody>
             {filtered.map((r) => {
-              const booking = getRoomBookingOnDate(r.id);
+              const booking = getRoomBooking(r.id);
               return (
                 <TableRow key={r.id} hover>
                   <TableCell sx={{ color: "text.secondary" }}>{r.code}</TableCell>
@@ -358,13 +390,40 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
 
       {/* Модалка просмотра */}
       <Dialog open={viewOpen} onClose={() => setViewOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{viewRoom?.code}</DialogTitle>
+        <DialogTitle>Аудитория {viewRoom?.code} — {viewRoom && displayName(viewRoom)}</DialogTitle>
         <DialogContent>
           {viewRoom && (
-            <Stack spacing={1} sx={{ mt: 1 }}>
-              <Typography><b>{t("rooms.name")}:</b> {displayName(viewRoom)}</Typography>
+            <Stack spacing={1.5} sx={{ mt: 1 }}>
               <Typography><b>{t("rooms.capacity")}:</b> {viewRoom.capacity}</Typography>
-              <Typography><b>{t("rooms.equipment")}:</b> {viewRoom.equipment.map((e) => EQUIP_LABEL[e] ?? e).join(", ") || "—"}</Typography>
+              <Typography>
+                <b>{t("rooms.equipment")}:</b>{" "}
+                {viewRoom.equipment.map((e) => EQUIP_LABEL[e] ?? e).join(", ") || "—"}
+              </Typography>
+              <Divider />
+              <Typography>
+                <b>Занятость на {selectedDate}, пара {selectedPair}:</b>{" "}
+                {getRoomBooking(viewRoom.id) ? (
+                  <Chip
+                    label={`Занята: ${getRoomBooking(viewRoom.id)?.user?.lastName ?? "—"}`}
+                    size="small"
+                    color="error"
+                  />
+                ) : (
+                  <Chip label="Свободна" size="small" color="success" variant="outlined" />
+                )}
+              </Typography>
+              <Divider />
+              <Typography variant="subtitle2">
+                Бронирования этой аудитории ({roomBookings(viewRoom.id).length}):
+              </Typography>
+              {roomBookings(viewRoom.id).length === 0 && (
+                <Typography color="text.secondary">Пока нет броней</Typography>
+              )}
+              {roomBookings(viewRoom.id).map((b) => (
+                <Typography key={b.id} variant="body2">
+                  {b.startTime.slice(0, 10)} — {getPairLabel(b.startTime)} — {b.user ? `${b.user.lastName} ${b.user.firstName}` : "—"}
+                </Typography>
+              ))}
             </Stack>
           )}
         </DialogContent>
@@ -385,6 +444,13 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
               type="number"
               value={editCapacity}
               onChange={(e) => setEditCapacity(Number(e.target.value))}
+              fullWidth
+            />
+            <TextField
+              label={t("rooms.equipment")}
+              value={editEquipment}
+              onChange={(e) => setEditEquipment(e.target.value)}
+              helperText="Через запятую, например: projector, wifi"
               fullWidth
             />
             <TextField
@@ -428,6 +494,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
               label={t("rooms.equipment")}
               value={addEquipment}
               onChange={(e) => setAddEquipment(e.target.value)}
+              helperText="Через запятую, например: projector, wifi"
               fullWidth
             />
             {addError && <Alert severity="error">{addError}</Alert>}

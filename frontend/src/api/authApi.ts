@@ -20,8 +20,13 @@ export async function register(payload: {
   firstName: string;
   lastName: string;
   occupation?: string;
-}): Promise<AuthUserDto> {
-  const { data } = await http.post<AuthUserDto>("/auth/register", payload);
+}): Promise<{ pendingId: string; email: string }> {
+  const { data } = await http.post<{ pendingId: string; email: string }>("/auth/register", payload);
+  return data;
+}
+
+export async function verifyCode(pendingId: string, code: string): Promise<AuthUserDto> {
+  const { data } = await http.post<AuthUserDto>("/auth/verify-code", { pendingId, code });
   return data;
 }
 

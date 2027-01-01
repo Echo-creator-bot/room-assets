@@ -73,7 +73,7 @@ function App() {
         onAuthClick={() => setAuthOpen(true)}
         onProfileClick={() => setActive("settings")}
       />
-      <Container maxWidth="lg">
+      <Container maxWidth="lg" sx={{ px: { xs: 1, sm: 2 } }}>
         <Box sx={{ my: 2 }}>
           {active === "catalog" && <RoomsTable onBook={handleBookFromCatalog} refreshKey={refreshKey} />}
           {active === "bookings" && (

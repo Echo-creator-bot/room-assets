@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { fetchRooms, type RoomDto } from "@/api/roomsApi";
 import { createBooking } from "@/api/bookingsApi";
 import { useAuth } from "@/context/auth";
+import { PAIRS, getDefaultSchedule, pairToISO } from "@/schedule";
 
 interface Props {
   initialRoomId?: string;
@@ -17,7 +18,9 @@ export function BookingForm({ initialRoomId, onCreated }: Props) {
   const { user } = useAuth();
   const [rooms, setRooms] = useState<RoomDto[]>([]);
   const [roomId, setRoomId] = useState(initialRoomId ?? "");
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const initial = getDefaultSchedule();
+  const [date, setDate] = useState<string>(initial.date);
+  const [pair, setPair] = useState<number>(initial.pair);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -39,24 +42,25 @@ export function BookingForm({ initialRoomId, onCreated }: Props) {
       setError(t("errors.unauthorized"));
       return;
     }
-    if (!roomId || !date) {
+    if (!roomId || !date || !pair) {
       setError(t("errors.validation"));
       return;
     }
 
-    const start = new Date(`${date}T00:00:00.000Z`);
-    const end = new Date(`${date}T23:59:59.999Z`);
+    const { startTime, endTime } = pairToISO(date, pair);
 
     try {
       setSubmitting(true);
       await createBooking({
         roomId,
         userId: user.id,
-        startTime: start.toISOString(),
-        endTime: end.toISOString(),
+        startTime,
+        endTime,
       });
       setSuccess(t("bookings.created"));
-      setDate(new Date().toISOString().slice(0, 10));
+      const next = getDefaultSchedule();
+      setDate(next.date);
+      setPair(next.pair);
       onCreated?.();
     } catch (e: any) {
       const status = e?.response?.status;
@@ -69,7 +73,7 @@ export function BookingForm({ initialRoomId, onCreated }: Props) {
   };
 
   return (
-    <Paper elevation={0} sx={{ p: 2, borderRadius: 2, border: "1px solid #eef0f3" }}>
+    <Paper elevation={0} sx={{ p: { xs: 1.5, sm: 2 }, borderRadius: 2, border: "1px solid #eef0f3" }}>
       <Typography variant="h6" sx={{ mb: 2 }}>{t("bookings.title")}</Typography>
       <Box component="form" onSubmit={handleSubmit}>
         <Stack spacing={2}>
@@ -96,10 +100,24 @@ export function BookingForm({ initialRoomId, onCreated }: Props) {
             fullWidth
           />
 
+          <TextField
+            select
+            label="Пара"
+            value={pair}
+            onChange={(e) => setPair(Number(e.target.value))}
+            fullWidth
+          >
+            {PAIRS.map((p) => (
+              <MenuItem key={p.number} value={p.number}>
+                {p.number}. {p.start}–{p.end}
+              </MenuItem>
+            ))}
+          </TextField>
+
           {error && <Alert severity="error">{error}</Alert>}
           {success && <Alert severity="success">{success}</Alert>}
 
-          <Button type="submit" variant="contained" disabled={submitting}>
+          <Button type="submit" variant="contained" disabled={submitting} fullWidth>
             {submitting ? t("bookings.creating") : t("bookings.create")}
           </Button>
         </Stack>
