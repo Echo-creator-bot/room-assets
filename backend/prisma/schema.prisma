@@ -27,18 +27,18 @@ model User {
 }
 
 model Room {
-  id        String    @id @default(cuid())
-  code      String    @unique
-  name      String
-  nameEn    String?
-  capacity  Int
-  equipment String[]
-  status    String    @default("available")
-  bookings  Booking[]
-  createdAt DateTime  @default(now())
-    favoritedBy UserFavoriteRoom[]
+  id          String    @id @default(cuid())
+  code        String    @unique
+  name        String
+  nameEn      String?
+  capacity    Int
+  equipment   String[]  @default([])
+  equipmentEn String[]  @default([])
+  status      String    @default("available")
+  bookings    Booking[]
+  favoritedBy UserFavoriteRoom[]
+  createdAt   DateTime  @default(now())
 }
-
 model Booking {
   id        String   @id @default(cuid())
   roomId    String

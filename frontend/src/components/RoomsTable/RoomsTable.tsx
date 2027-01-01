@@ -47,6 +47,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
   const [editCapacity, setEditCapacity] = useState<number>(0);
   const [editStatus, setEditStatus] = useState<string>("available");
   const [editEquipment, setEditEquipment] = useState("");
+  const [editEquipmentEn, setEditEquipmentEn] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -56,6 +57,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
   const [addNameEn, setAddNameEn] = useState("");
   const [addCapacity, setAddCapacity] = useState<number>(0);
   const [addEquipment, setAddEquipment] = useState("");
+  const [addEquipmentEn, setAddEquipmentEn] = useState("");
   const [addError, setAddError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
 
@@ -81,7 +83,10 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
 
   const allEquipment = useMemo(() => {
     const set = new Set<string>();
-    items.forEach((r) => r.equipment.forEach((e) => set.add(e.trim().toLowerCase())));
+    items.forEach((r) => {
+      r.equipment.forEach((e) => set.add(e.trim().toLowerCase()));
+      (r.equipmentEn ?? []).forEach((e) => set.add(e.trim().toLowerCase()));
+    });
     return Array.from(set);
   }, [items]);
 
@@ -107,6 +112,13 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
     return i18n.language === "en" ? (r.nameEn || r.name) : r.name;
   };
 
+  const displayEquipment = (r: RoomDto): string[] => {
+    if (i18n.language === "en") {
+      return (r.equipmentEn && r.equipmentEn.length > 0) ? r.equipmentEn : r.equipment;
+    }
+    return r.equipment;
+  };
+
   const filtered = useMemo(() => {
     const list = items.filter((r) => {
       const matchesSearch =
@@ -119,11 +131,10 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
         occupancyFilter === "all" ||
         (occupancyFilter === "free" && !isBusy) ||
         (occupancyFilter === "busy" && isBusy);
+      const allEq = [...r.equipment, ...(r.equipmentEn ?? [])].map((e) => e.toLowerCase());
       const matchesEquipment =
         equipmentFilter.length === 0 ||
-        equipmentFilter.every((eq) =>
-          r.equipment.map((e) => e.toLowerCase()).includes(eq.toLowerCase())
-        );
+        equipmentFilter.every((eq) => allEq.includes(eq.toLowerCase()));
       return matchesSearch && matchesOccupancy && matchesEquipment;
     });
     return [...list].sort((a, b) => {
@@ -151,6 +162,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
     setEditCapacity(r.capacity);
     setEditStatus(r.status);
     setEditEquipment(r.equipment.join(", "));
+    setEditEquipmentEn((r.equipmentEn ?? []).join(", "));
     setEditError(null);
     setEditOpen(true);
   };
@@ -170,6 +182,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
         capacity: editCapacity,
         status: editStatus,
         equipment: editEquipment.split(",").map((s) => s.trim()).filter(Boolean),
+        equipmentEn: editEquipmentEn.split(",").map((s) => s.trim()).filter(Boolean),
       });
       setItems((prev) => prev.map((r) => (r.id === editId ? { ...r, ...updated } : r)));
       setEditOpen(false);
@@ -206,6 +219,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
         nameEn: addNameEn || undefined,
         capacity: addCapacity,
         equipment: addEquipment.split(",").map((s) => s.trim()).filter(Boolean),
+        equipmentEn: addEquipmentEn.split(",").map((s) => s.trim()).filter(Boolean),
         status: "available",
       });
       setItems((prev) => [...prev, created]);
@@ -215,6 +229,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
       setAddNameEn("");
       setAddCapacity(0);
       setAddEquipment("");
+      setAddEquipmentEn("");
     } catch (e: any) {
       const status = e?.response?.status;
       if (status === 400) setAddError(t("errors.validation"));
@@ -327,6 +342,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
           <TableBody>
             {filtered.map((r) => {
               const booking = getRoomBooking(r.id);
+              const eq = displayEquipment(r);
               return (
                 <TableRow key={r.id} hover>
                   <TableCell sx={{ color: "text.secondary" }}>{r.code}</TableCell>
@@ -341,7 +357,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
                   </TableCell>
                   <TableCell>
                     <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
-                      {r.equipment.map((k) => <Chip key={k} label={equipLabel(k)} size="small" variant="outlined" />)}
+                      {eq.map((k) => <Chip key={k} label={equipLabel(k)} size="small" variant="outlined" />)}
                     </Stack>
                   </TableCell>
                   <TableCell>
@@ -398,7 +414,7 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
               <Typography><b>{t("rooms.capacity")}:</b> {viewRoom.capacity}</Typography>
               <Typography>
                 <b>{t("rooms.equipment")}:</b>{" "}
-                {viewRoom.equipment.map((e) => equipLabel(e)).join(", ") || "—"}
+                {displayEquipment(viewRoom).map((e) => equipLabel(e)).join(", ") || "—"}
               </Typography>
               <Divider />
               <Typography>
@@ -448,10 +464,16 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
               fullWidth
             />
             <TextField
-              label={t("rooms.equipment")}
+              label={t("rooms.equipmentRu")}
               value={editEquipment}
               onChange={(e) => setEditEquipment(e.target.value)}
               helperText={t("rooms.equipmentHint")}
+              fullWidth
+            />
+            <TextField
+              label={t("rooms.equipmentEn")}
+              value={editEquipmentEn}
+              onChange={(e) => setEditEquipmentEn(e.target.value)}
               fullWidth
             />
             <TextField
@@ -492,10 +514,16 @@ export function RoomsTable({ onBook, refreshKey }: Props) {
               fullWidth
             />
             <TextField
-              label={t("rooms.equipment")}
+              label={t("rooms.equipmentRu")}
               value={addEquipment}
               onChange={(e) => setAddEquipment(e.target.value)}
               helperText={t("rooms.equipmentHint")}
+              fullWidth
+            />
+            <TextField
+              label={t("rooms.equipmentEn")}
+              value={addEquipmentEn}
+              onChange={(e) => setAddEquipmentEn(e.target.value)}
               fullWidth
             />
             {addError && <Alert severity="error">{addError}</Alert>}

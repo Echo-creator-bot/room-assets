@@ -277,6 +277,7 @@ export async function buildApp(): Promise<FastifyInstance> {
                           nameEn: { type: ['string', 'null'] },
                           capacity: { type: 'number' },
                           equipment: { type: 'array', items: { type: 'string' } },
+                          equipmentEn: { type: 'array', items: { type: 'string' } },
                           status: { type: 'string' },
                         },
                       },
@@ -313,6 +314,7 @@ export async function buildApp(): Promise<FastifyInstance> {
             nameEn: { type: 'string' },
             capacity: { type: 'number' },
             equipment: { type: 'array', items: { type: 'string' } },
+            equipmentEn: { type: 'array', items: { type: 'string' } },
             status: { type: 'string' },
           },
         },
@@ -330,6 +332,7 @@ export async function buildApp(): Promise<FastifyInstance> {
                     nameEn: { type: ['string', 'null'] },
                     capacity: { type: 'number' },
                     equipment: { type: 'array', items: { type: 'string' } },
+                    equipmentEn: { type: 'array', items: { type: 'string' } },
                     status: { type: 'string' },
                   },
                 },
@@ -346,11 +349,19 @@ export async function buildApp(): Promise<FastifyInstance> {
         nameEn?: string
         capacity: number
         equipment?: string[]
+        equipmentEn?: string[]
         status?: string
       }
       const equipment = Array.from(
         new Set(
           (body.equipment ?? [])
+            .map((e) => e.trim().toLowerCase())
+            .filter((e) => e.length > 0)
+        )
+      )
+      const equipmentEn = Array.from(
+        new Set(
+          (body.equipmentEn ?? [])
             .map((e) => e.trim().toLowerCase())
             .filter((e) => e.length > 0)
         )
@@ -362,6 +373,7 @@ export async function buildApp(): Promise<FastifyInstance> {
           nameEn: body.nameEn ?? null,
           capacity: body.capacity,
           equipment,
+          equipmentEn,
           status: body.status ?? 'available',
         },
       })
@@ -389,6 +401,7 @@ export async function buildApp(): Promise<FastifyInstance> {
             nameEn: { type: 'string' },
             capacity: { type: 'number' },
             equipment: { type: 'array', items: { type: 'string' } },
+            equipmentEn: { type: 'array', items: { type: 'string' } },
             status: { type: 'string' },
           },
         },
@@ -406,6 +419,7 @@ export async function buildApp(): Promise<FastifyInstance> {
                     nameEn: { type: ['string', 'null'] },
                     capacity: { type: 'number' },
                     equipment: { type: 'array', items: { type: 'string' } },
+                    equipmentEn: { type: 'array', items: { type: 'string' } },
                     status: { type: 'string' },
                   },
                 },
@@ -427,6 +441,7 @@ export async function buildApp(): Promise<FastifyInstance> {
         nameEn?: string
         capacity?: number
         equipment?: string[]
+        equipmentEn?: string[]
         status?: string
       }
       const existing = await app.prisma.room.findUnique({ where: { id } })
@@ -455,6 +470,15 @@ export async function buildApp(): Promise<FastifyInstance> {
                 )
               )
             : existing.equipment,
+          equipmentEn: body.equipmentEn
+            ? Array.from(
+                new Set(
+                  body.equipmentEn
+                    .map((e) => e.trim().toLowerCase())
+                    .filter((e) => e.length > 0)
+                )
+              )
+            : existing.equipmentEn,
           status: body.status ?? existing.status,
         },
       })
