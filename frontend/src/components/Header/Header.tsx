@@ -1,11 +1,10 @@
 import clsx from "clsx";
-import s from "./Header.module.css";
 import type { NavItem } from "./header.types";
 import { DEFAULT_NAV } from "./header.config";
 import { getInitials } from "./header.utils";
 import { useAuth } from "@/context/auth";
-import { DomainRounded } from "@mui/icons-material";
-import { Button } from "@mui/material";
+import { DomainRounded, NotificationsNoneOutlined } from "@mui/icons-material";
+import { AppBar, Toolbar, Typography, Button, IconButton, Avatar, Box } from "@mui/material";
 import { useTranslation } from "react-i18next";
 
 export function Header({
@@ -27,37 +26,47 @@ export function Header({
   const { t } = useTranslation();
 
   return (
-    <header className={s.header}>
-      <div className={s.row}>
-        <div className={s.brand} onClick={onLogoClick} style={{ cursor: "pointer" }}>
-          <div className={s.logoBox} aria-hidden>
-            <DomainRounded className={s.logoIc} />
-          </div>
-          <div className={s.app}>Room Booking</div>
-        </div>
+    <AppBar position="sticky" color="default" elevation={0} sx={{ borderBottom: 1, borderColor: "divider" }}>
+      <Toolbar sx={{ gap: 1, flexWrap: { xs: "wrap", sm: "nowrap" } }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, cursor: "pointer" }} onClick={onLogoClick}>
+          <Box
+            sx={{
+              width: 32,
+              height: 32,
+              borderRadius: 2,
+              bgcolor: "primary.main",
+              color: "primary.contrastText",
+              display: "grid",
+              placeItems: "center",
+            }}
+          >
+            <DomainRounded fontSize="small" />
+          </Box>
+          <Typography variant="h6" sx={{ fontWeight: 700 }}>
+            Room Booking
+          </Typography>
+        </Box>
 
-        <nav className={s.nav} aria-label="Основная навигация">
+        <Box sx={{ display: "flex", gap: 1, ml: 2, flexWrap: "wrap" }}>
           {navItems.map((item) => {
             const active = item.id === activeNavId;
             return (
-              <button
+              <Button
                 key={item.id}
-                type="button"
-                className={clsx(s.tab, active && s.tabActive)}
+                size="small"
+                variant={active ? "contained" : "text"}
                 onClick={() => onNavigate(item.id)}
-                aria-current={active ? "page" : undefined}
-                title={t(`nav.${item.id}`)}
+                startIcon={item.icon ? <item.icon /> : undefined}
               >
-                {item.icon && <item.icon className={s.tabIc} />}
-                <span>{t(`nav.${item.id}`)}</span>
-              </button>
+                {t(`nav.${item.id}`)}
+              </Button>
             );
           })}
-        </nav>
+        </Box>
 
-        <div className={s.spacer} />
+        <Box sx={{ flex: 1 }} />
 
-        <div className={s.right}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
           {user ? (
             <Button size="small" variant="outlined" onClick={onProfileClick}>
               {user.firstName} {user.lastName} ({user.role})
@@ -68,20 +77,15 @@ export function Header({
             </Button>
           )}
 
-          <div
-            className={s.avatar}
-            title={user ? `${user.firstName} ${user.lastName}` : "Гость"}
+          <Avatar
+            sx={{ width: 32, height: 32, cursor: "pointer", bgcolor: "primary.main" }}
             onClick={user ? onProfileClick : onAuthClick}
-            style={{ cursor: "pointer" }}
+            title={user ? `${user.firstName} ${user.lastName}` : "Гость"}
           >
-            {user ? (
-              <span>{getInitials(`${user.firstName} ${user.lastName}`)}</span>
-            ) : (
-              <span>NN</span>
-            )}
-          </div>
-        </div>
-      </div>
-    </header>
+            {user ? getInitials(`${user.firstName} ${user.lastName}`) : "NN"}
+          </Avatar>
+        </Box>
+      </Toolbar>
+    </AppBar>
   );
 }
